@@ -1,9 +1,10 @@
 import { useState, useRef } from "react";
-import { collection, addDoc, updateDoc, deleteDoc, doc, setDoc, getDoc, getDocs, serverTimestamp } from "firebase/firestore";
+import { collection, addDoc, updateDoc, deleteDoc, doc, setDoc, getDoc, getDocs, writeBatch, deleteField, serverTimestamp } from "firebase/firestore";
 import Papa from "papaparse";
 import * as XLSX from "xlsx";
 import { Plus, Trash2, Pencil, X, Mic, Upload, Loader2, AlertTriangle, Check, Clock, Camera } from "lucide-react";
 import { db } from "../firebase";
+import { createStudent, updateStudent, deleteStudent, approveStudent, splitStudent, PRIVATE_FIELDS } from "../data";
 import { C, PERIODS, GRAUS, tipoFromGrau, fmtDate, grauEdicaoLiberada, seteDiasAPartirDeHoje, calcularIdade, ehMenorDeIdade, compressPhoto } from "../theme";
 import { Select, Modal } from "../ui";
 
@@ -16,7 +17,7 @@ function normalize(str) {
     .replace(/[\u0300-\u036f]/g, "");
 }
 
-export default function Cadastros({ units, students }) {
+export default function Cadastros({ units, students, roles = [] }) {
   const [tab, setTab] = useState("unidades");
   const pendentesCount = students.filter((s) => s.status === "pendente").length;
 
@@ -45,7 +46,7 @@ export default function Cadastros({ units, students }) {
       {tab === "pessoas" && <PeopleList units={units} students={students} />}
       {tab === "aprovacoes" && <Aprovacoes students={students} units={units} />}
       {tab === "termos" && <Termos students={students} />}
-      {tab === "manutencao" && <Manutencao students={students} />}
+      {tab === "manutencao" && <Manutencao students={students} roles={roles} />}
     </div>
   );
 }
@@ -54,12 +55,12 @@ function Aprovacoes({ students, units }) {
   const pendentes = students.filter((s) => s.status === "pendente");
   const [confirmandoRecusa, setConfirmandoRecusa] = useState(null);
 
-  async function aprovar(id) {
-    await updateDoc(doc(db, "students", id), { status: "aprovado", approvedAt: serverTimestamp() });
+  async function aprovar(s) {
+    await approveStudent(s);
   }
 
   async function recusar(id) {
-    await deleteDoc(doc(db, "students", id));
+    await deleteStudent(id);
     setConfirmandoRecusa(null);
   }
 
@@ -113,7 +114,7 @@ function Aprovacoes({ students, units }) {
                   <X size={14} />
                   Recusar
                 </button>
-                <button onClick={() => aprovar(s.id)} style={{ background: C.red, color: C.text }} className="rounded-md px-3 py-2 text-sm font-medium flex items-center gap-1.5">
+                <button onClick={() => aprovar(s)} style={{ background: C.red, color: C.text }} className="rounded-md px-3 py-2 text-sm font-medium flex items-center gap-1.5">
                   <Check size={14} />
                   Aprovar
                 </button>
@@ -299,34 +300,67 @@ function UnitList({ units }) {
   );
 }
 
-function Manutencao({ students }) {
+function Manutencao({ students, roles = [] }) {
   const [migrando, setMigrando] = useState(false);
   const [migracaoResultado, setMigracaoResultado] = useState("");
   const [confirmZerar, setConfirmZerar] = useState(false);
   const [zerando, setZerando] = useState(false);
   const [zeradoResultado, setZeradoResultado] = useState("");
 
+  // Rode depois de publicar as novas regras. É segura para repetir:
+  // 1) move CPF/nascimento/termo/autorização para a coleção privada;
+  // 2) marca como aprovado quem não tinha status;
+  // 3) prepara o índice de CPF dos cadastros sem login;
+  // 4) libera acesso de professor a professores que já têm login.
   async function migrarCadastrosAntigos() {
     setMigrando(true);
     setMigracaoResultado("");
-    let count = 0;
-    for (const s of students) {
-      // cadastros feitos antes de existir a aprovação contam como já aprovados
-      if (!s.status) {
-        await updateDoc(doc(db, "students", s.id), { status: "aprovado" });
+    try {
+      const snap = await getDocs(collection(db, "students"));
+      const roleUids = new Set(roles.map((r) => r.id));
+      let movidos = 0,
+        indices = 0,
+        professores = 0;
+      for (const d of snap.docs) {
+        const s = { id: d.id, ...d.data() };
+        const batch = writeBatch(db);
+        const { priv } = splitStudent(s);
+        const hasLegacy = PRIVATE_FIELDS.some((f) => f in s);
+        if (hasLegacy) {
+          const privData = { ...priv };
+          if (s.uid) privData.uid = s.uid;
+          batch.set(doc(db, "studentsPrivate", s.id), privData, { merge: true });
+          const del = {};
+          PRIVATE_FIELDS.forEach((f) => {
+            if (f in s) del[f] = deleteField();
+          });
+          batch.update(d.ref, del);
+          movidos++;
+        }
+        if (!s.status) batch.update(d.ref, { status: "aprovado" });
+        if (s.uid && s.tipo === "professor" && (s.status || "aprovado") === "aprovado" && !roleUids.has(s.uid)) {
+          batch.set(doc(db, "roles", s.uid), { role: "professor", studentId: s.id, grantedAt: serverTimestamp() });
+          professores++;
+        }
+        await batch.commit();
+        const cpfKey = (priv.cpf || "").replace(/\D/g, "");
+        if (!s.uid && cpfKey) {
+          const ref = doc(db, "cpfIndex", cpfKey);
+          const ix = await getDoc(ref);
+          if (!ix.exists()) {
+            await setDoc(ref, { studentId: s.id, authEmail: null });
+            indices++;
+          }
+        }
       }
-      if (s.uid) continue;
-      const cpfKey = (s.cpf || "").replace(/\D/g, "");
-      if (!cpfKey) continue;
-      const ref = doc(db, "cpfIndex", cpfKey);
-      const snap = await getDoc(ref);
-      if (!snap.exists()) {
-        await setDoc(ref, { studentId: s.id, authEmail: null });
-        count++;
-      }
+      setMigracaoResultado(
+        `Pronto: ${movidos} cadastro(s) com dados sensíveis movidos, ${indices} preparado(s) para login, ${professores} professor(es) com acesso liberado.`
+      );
+    } catch (e) {
+      console.error(e);
+      setMigracaoResultado("Deu erro: " + (e.message || e));
     }
     setMigrando(false);
-    setMigracaoResultado(count > 0 ? `${count} cadastro(s) preparado(s) para login.` : "Todos os cadastros já estavam prontos.");
   }
 
   async function zerarPresencas() {
@@ -343,11 +377,12 @@ function Manutencao({ students }) {
     <div className="flex flex-col gap-6">
       <div style={{ background: C.bgPanel, borderColor: C.line }} className="border rounded-md p-4 flex flex-col gap-3">
         <div style={{ color: C.text }} className="font-semibold text-sm">
-          Preparar cadastros antigos para login
+          Migrar cadastros antigos (segurança)
         </div>
         <div style={{ color: C.textDim }} className="text-xs leading-relaxed">
-          Cadastros feitos manualmente pela equipe antes de existir o login por CPF não têm essa ligação ainda. Rode isso uma vez pra
-          habilitar o botão "Concluir cadastro" na tela de login pra essas pessoas. Não afeta quem já tem login.
+          Move CPF, data de nascimento, termo e autorização de menores para uma área restrita, prepara o "Concluir cadastro" das
+          pessoas sem login e libera o acesso de professor a quem já tem login. Rode uma vez após cada atualização do sistema; pode
+          repetir sem problema.
         </div>
         <button
           onClick={migrarCadastrosAntigos}
@@ -355,7 +390,7 @@ function Manutencao({ students }) {
           style={{ background: C.bgRaised, borderColor: C.line, color: C.textDim }}
           className="border rounded-md py-2 text-sm font-medium disabled:opacity-60"
         >
-          {migrando ? "Preparando..." : "Preparar cadastros antigos"}
+          {migrando ? "Migrando..." : "Migrar cadastros antigos"}
         </button>
         {migracaoResultado && (
           <div style={{ color: C.oliveBright }} className="text-xs">
@@ -580,16 +615,16 @@ function PeopleList({ units, students }) {
       payload.autorizacaoResponsavelFoto = autorizacaoFoto;
     }
     if (editingId) {
-      await updateDoc(doc(db, "students", editingId), payload);
+      await updateStudent(editingId, payload);
     } else {
       // cadastro feito pela própria equipe já entra aprovado — a aprovação
       // é pra filtrar quem se autocadastra, não quem a equipe já digitou.
-      const ref = await addDoc(collection(db, "students"), { ...payload, status: "aprovado" });
+      const newId = await createStudent({ ...payload, status: "aprovado" });
       const cpfKey = payload.cpf.replace(/\D/g, "");
       if (cpfKey) {
         // marca esse CPF como "tem cadastro, mas ainda sem login" — é isso
         // que permite a tela de login mostrar "Concluir cadastro" depois.
-        await setDoc(doc(db, "cpfIndex", cpfKey), { studentId: ref.id, authEmail: null });
+        await setDoc(doc(db, "cpfIndex", cpfKey), { studentId: newId, authEmail: null });
       }
     }
     resetForm();
@@ -612,7 +647,7 @@ function PeopleList({ units, students }) {
   }
 
   async function handleRemove(id) {
-    await deleteDoc(doc(db, "students", id));
+    await deleteStudent(id);
     if (editingId === id) resetForm();
   }
 
@@ -950,10 +985,10 @@ function ImportModal({ units, onClose }) {
 
       const periodo = matchPeriodo(periodoRaw);
 
-      const ref = await addDoc(collection(db, "students"), { name, cpf, dataNascimento, tipo, unitId, periodo, grau, status: "aprovado" });
+      const newId = await createStudent({ name, cpf, dataNascimento, tipo, unitId, periodo, grau, status: "aprovado" });
       const cpfKey = cpf.replace(/\D/g, "");
       if (cpfKey) {
-        await setDoc(doc(db, "cpfIndex", cpfKey), { studentId: ref.id, authEmail: null });
+        await setDoc(doc(db, "cpfIndex", cpfKey), { studentId: newId, authEmail: null });
       }
       added++;
     }

@@ -72,7 +72,12 @@ export default function Presenca({ units, students, classes, attendance }) {
         });
         classId = ref.id;
       }
-      await addDoc(collection(db, "attendance"), { classId, studentId: personId, confirmedAt: serverTimestamp() });
+      await addDoc(collection(db, "attendance"), {
+        classId,
+        studentId: personId,
+        studentUid: students.find((s) => s.id === personId)?.uid || null,
+        confirmedAt: serverTimestamp(),
+      });
     } finally {
       setBusy(false);
     }

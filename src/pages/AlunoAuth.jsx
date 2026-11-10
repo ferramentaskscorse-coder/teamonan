@@ -1,7 +1,8 @@
 import { useState, useEffect } from "react";
-import { collection, onSnapshot, getDocs, addDoc, updateDoc, doc, serverTimestamp } from "firebase/firestore";
+import { collection, onSnapshot, serverTimestamp } from "firebase/firestore";
 import { updateEmail } from "firebase/auth";
 import { signUpAluno, loginAluno, setCpfIndex, requestPasswordReset, cpfToEmail, getCpfIndexEntry, claimExistingStudent, db } from "../firebase";
+import { createStudent } from "../data";
 import { C, PERIODS, GRAUS, tipoFromGrau, ehMenorDeIdade } from "../theme";
 import { Select, FieldLabel, TermoAceite } from "../ui";
 import logo from "../assets/logo.jpg";
@@ -110,6 +111,8 @@ export default function AlunoAuth({ onBack }) {
     } catch (err) {
       if (err.code === "auth/email-already-in-use") {
         setError('Esse CPF já tem uma senha criada. Use a opção "Entrar".');
+      } else if (err.code === "permission-denied" || /permission/i.test(err.message || "")) {
+        setError("Não foi possível concluir: confira se a data de nascimento é a mesma informada no seu pré-cadastro.");
       } else {
         setError("Não consegui concluir o cadastro. Tente de novo.");
       }
@@ -192,6 +195,24 @@ export default function AlunoAuth({ onBack }) {
 
     setBusy(true);
     try {
+      // Antes de criar qualquer conta: esse CPF já existe no sistema?
+      const entry = await getCpfIndexEntry(signupCpf);
+      if (entry?.authEmail) {
+        setError('Esse CPF já tem cadastro. Use a opção "Entrar".');
+        setBusy(false);
+        return;
+      }
+      if (entry?.studentId) {
+        // pré-cadastro feito pela equipe: o caminho certo é "Concluir cadastro"
+        setClaimStudentId(entry.studentId);
+        setClaimCpf(signupCpf);
+        setClaimDataNascimento(dataNascimento);
+        setMode("concluir");
+        setInfo("Esse CPF já tem um pré-cadastro feito pela equipe. Conclua por aqui.");
+        setBusy(false);
+        return;
+      }
+
       const cred = await signUpAluno(signupCpf, senha);
       const uid = cred.user.uid;
 
@@ -207,13 +228,8 @@ export default function AlunoAuth({ onBack }) {
         }
       }
 
-      // O CADASTRO EM SI vem primeiro — é o que faz a tela sair de "carregando".
-      // tenta encontrar um cadastro já existente (feito pela equipe) com o mesmo CPF
-      const cpfDigits = normalizeCpf(signupCpf);
-      const snap = await getDocs(collection(db, "students"));
-      const existing = snap.docs.find((d) => cpfDigits !== "" && normalizeCpf(d.data().cpf) === cpfDigits);
-
-      const payload = {
+      // Autocadastro novo: fica pendente até um professor ou administrador aprovar.
+      await createStudent({
         name: name.trim(),
         cpf: signupCpf.trim(),
         dataNascimento,
@@ -222,25 +238,10 @@ export default function AlunoAuth({ onBack }) {
         periodo: periodo || "",
         grau: grau || "",
         uid,
-      };
-
-      if (existing) {
-        // cadastro já feito pela equipe antes — já é confiável, não mexe no status
-        await updateDoc(doc(db, "students", existing.id), {
-          ...payload,
-          termosAceitos: true,
-          termosAceitosEm: serverTimestamp(),
-        });
-      } else {
-        // autocadastro novo, ninguém da equipe viu ainda — fica pendente até
-        // um professor ou administrador aprovar
-        await addDoc(collection(db, "students"), {
-          ...payload,
-          status: "pendente",
-          termosAceitos: true,
-          termosAceitosEm: serverTimestamp(),
-        });
-      }
+        status: "pendente",
+        termosAceitos: true,
+        termosAceitosEm: serverTimestamp(),
+      });
 
       // Índice CPF -> e-mail (usado só para login/recuperação de senha). Se
       // isso falhar por algum motivo, não pode derrubar o cadastro que já

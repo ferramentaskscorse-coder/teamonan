@@ -3,70 +3,126 @@ rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
 
-    // Sessão anônima = modo admin (entrou pela senha única da equipe).
-    // Sessão com e-mail/senha = aluno logado com CPF/senha próprios.
-    function isAdmin() {
-      return request.auth != null && request.auth.token.firebase.sign_in_provider == 'anonymous';
+    // ---------- identidade e papéis ----------
+    // Só contam logins de verdade (e-mail/senha). Anônimo não vale nada.
+    function signedIn() {
+      return request.auth != null && request.auth.token.firebase.sign_in_provider != 'anonymous';
     }
+    // Papel vem de roles/{uid}, criado no console (admin) ou por quem aprova (professor).
+    function roleOf(uid) {
+      return get(/databases/$(database)/documents/roles/$(uid)).data.role;
+    }
+    function hasRole(r) {
+      return signedIn()
+        && exists(/databases/$(database)/documents/roles/$(request.auth.uid))
+        && roleOf(request.auth.uid) == r;
+    }
+    function isAdmin() { return hasRole('admin'); }
+    function isProfessor() { return hasRole('professor'); }
+    function isStaff() { return isAdmin() || isProfessor(); }
+
     function isSelf(uid) {
-      return request.auth != null && request.auth.uid == uid;
+      return signedIn() && uid != null && request.auth.uid == uid;
     }
-    // Cadastros antigos (feitos pela equipe, sem login vinculado ainda)
-    // não têm o campo uid — é assim que um aluno "assume" seu cadastro
-    // já existente na primeira vez que cria a conta.
     function isUnclaimed() {
-      return !("uid" in resource.data) || resource.data.uid == null || resource.data.uid == "";
+      return resource.data.get('uid', null) == null || resource.data.get('uid', null) == '';
+    }
+    // Cadastro do próprio usuário, já aprovado.
+    function approvedSelf(studentId) {
+      let s = get(/databases/$(database)/documents/students/$(studentId)).data;
+      return s.get('uid', null) == request.auth.uid && s.get('status', 'aprovado') == 'aprovado';
     }
 
-    // Índice CPF -> e-mail interno da conta. Leitura pública porque é
-    // consultado ANTES do login (pra achar com qual e-mail tentar entrar,
-    // ou pra onde mandar o link de "esqueci minha senha"). Não expõe nada
-    // sensível — só o e-mail sintético/recuperação de cada CPF.
+    // ---------- papéis ----------
+    // Admin = documento criado À MÃO no console. O app nunca cria admin.
+    match /roles/{uid} {
+      allow read: if isSelf(uid) || isAdmin();
+      allow create: if isAdmin()
+        || (isProfessor()
+            && request.resource.data.role == 'professor'
+            && request.resource.data.keys().hasOnly(['role', 'studentId', 'grantedAt']));
+      allow update, delete: if isAdmin();
+    }
+
+    // ---------- índice CPF -> e-mail de login ----------
+    // Só consulta por CPF exato (get); listar tudo é proibido.
     match /cpfIndex/{cpfId} {
-      allow read: if true;
-      allow write: if request.auth != null;
+      allow get: if true;
+      allow list: if false;
+      allow create: if isStaff()
+        || (signedIn() && request.resource.data.get('uid', null) == request.auth.uid);
+      allow update: if isStaff()
+        || (isSelf(resource.data.get('uid', null)))
+        || (resource.data.get('authEmail', null) == null
+            && signedIn()
+            && request.resource.data.get('uid', null) == request.auth.uid);
+      allow delete: if isAdmin();
     }
 
-    // Lista de unidades é pública para leitura — precisa aparecer no
-    // formulário de cadastro do aluno, antes de ele ter login. Só a
-    // equipe pode criar/editar/remover unidades.
+    // ---------- unidades ----------
     match /units/{unitId} {
       allow read: if true;
       allow write: if isAdmin();
     }
 
-    // Um aluno só pode criar/editar o PRÓPRIO cadastro (ou assumir um
-    // cadastro antigo feito pela equipe, na primeira vez que loga). A
-    // equipe (admin) continua podendo gerenciar qualquer cadastro.
+    // ---------- cadastros: parte pública ----------
     match /students/{studentId} {
-      allow read: if request.auth != null;
-      // Precisa ser assim (não só admin/self) porque um professor cadastra
-      // menores de idade diretamente — o menor não tem login próprio.
-      allow create: if request.auth != null;
-      // Uma pessoa pode editar o PRÓPRIO cadastro, mas nunca o próprio
-      // status de aprovação — isso só muda por quem aprova (a "aprovação",
-      // abaixo, é uma gravação separada tocando só em status/approvedAt).
-      allow update: if isAdmin()
-        || (isSelf(resource.data.uid) && request.resource.data.status == resource.data.status)
-        || (isUnclaimed() && isSelf(request.resource.data.uid))
-        || (request.auth != null && request.resource.data.diff(resource.data).affectedKeys().hasOnly(["status", "approvedAt"]));
-      allow delete: if isAdmin();
+      allow read: if signedIn();
+      // autocadastro entra sempre pendente; a equipe cria já aprovado
+      allow create: if isStaff()
+        || (signedIn()
+            && request.resource.data.get('uid', null) == request.auth.uid
+            && request.resource.data.status == 'pendente');
+      allow update: if isStaff()
+        // o dono edita o próprio cadastro, mas nunca status nem uid
+        || (isSelf(resource.data.get('uid', null))
+            && request.resource.data.get('status', null) == resource.data.get('status', null)
+            && request.resource.data.get('uid', null) == resource.data.get('uid', null))
+        // "Concluir cadastro": assume um cadastro sem dono, mexendo só no uid
+        || (isUnclaimed()
+            && signedIn()
+            && request.resource.data.get('uid', null) == request.auth.uid
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['uid']));
+      allow delete: if isAdmin()
+        || (isProfessor() && resource.data.get('status', '') == 'pendente');
     }
 
-    // Aulas e presenças: qualquer pessoa logada (admin ou aluno) pode
-    // criar ao marcar presença. Editar ou apagar fica só com a equipe.
+    // ---------- cadastros: parte privada (CPF, nascimento, termo, autorização) ----------
+    match /studentsPrivate/{studentId} {
+      allow read: if isStaff() || isSelf(resource.data.get('uid', null));
+      allow create: if isStaff()
+        || (signedIn() && request.resource.data.get('uid', null) == request.auth.uid);
+      allow update: if isStaff()
+        || isSelf(resource.data.get('uid', null))
+        // assumir cadastro antigo: só se a data de nascimento bater com a
+        // que a equipe registrou (quando houver uma registrada)
+        || (isUnclaimed()
+            && signedIn()
+            && request.resource.data.get('uid', null) == request.auth.uid
+            && request.resource.data.diff(resource.data).affectedKeys()
+                 .hasOnly(['uid', 'dataNascimento', 'termosAceitos', 'termosAceitosEm'])
+            && (resource.data.get('dataNascimento', '') == ''
+                || request.resource.data.get('dataNascimento', '') == resource.data.get('dataNascimento', '')));
+      allow delete: if isStaff();
+    }
+
+    // ---------- aulas ----------
     match /classes/{classId} {
-      allow read: if request.auth != null;
-      allow create: if request.auth != null;
+      allow read: if signedIn();
+      allow create: if signedIn();
       allow update, delete: if isAdmin();
     }
 
+    // ---------- presenças ----------
+    // Cada presença carrega studentUid, e o aluno só lê as próprias.
     match /attendance/{attendanceId} {
-      allow read: if request.auth != null;
-      allow create: if request.auth != null;
-      // Apagar aqui é "desmarcar" alguém que foi checado por engano —
-      // tanto admin quanto professor precisam poder fazer isso na própria turma.
-      allow delete: if request.auth != null;
+      allow read: if isStaff() || (signedIn() && resource.data.get('studentUid', null) == request.auth.uid);
+      allow create: if isStaff()
+        || (signedIn()
+            && request.resource.data.get('selfCheckIn', false) == true
+            && request.resource.data.get('studentUid', null) == request.auth.uid
+            && approvedSelf(request.resource.data.studentId));
+      allow delete: if isStaff();
       allow update: if isAdmin();
     }
   }

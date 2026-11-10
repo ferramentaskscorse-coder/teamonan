@@ -32,7 +32,6 @@ export default function App() {
   async function backToStart() {
     await logoutAny().catch(() => {});
     sessionStorage.removeItem("onan-mode");
-    sessionStorage.removeItem("onan-authed");
     setMode(null);
     setAlunoUser(undefined);
   }

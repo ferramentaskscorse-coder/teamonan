@@ -1,7 +1,9 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useMemo } from "react";
 import { collection, onSnapshot } from "firebase/firestore";
 import { LogOut, CalendarCheck, BarChart3, ClipboardList, Loader2, RefreshCw } from "lucide-react";
-import { db, ensureAnonymousAuth } from "./firebase";
+import { onAuthStateChanged } from "firebase/auth";
+import { db, auth, getMyRole, logoutAny } from "./firebase";
+import { mergeStudents } from "./data";
 import { C } from "./theme";
 import { NavTab } from "./ui";
 import logo from "./assets/logo.jpg";
@@ -19,47 +21,44 @@ function watch(name, setter) {
 }
 
 export default function AdminApp({ onBack }) {
+  // booted = já sabemos se há sessão de admin válida (a sessão do Firebase
+  // persiste sozinha entre F5/fechar aba; sair = botão "Sair").
   const [booted, setBooted] = useState(false);
-  const [connError, setConnError] = useState("");
-  // Login persiste na aba (sessionStorage) — assim, dar F5 não te joga de
-  // volta pra tela de senha. Fechar a aba/navegador aí sim exige login de novo.
-  const [authed, setAuthed] = useState(() => sessionStorage.getItem("onan-authed") === "true");
+  const [authed, setAuthed] = useState(false);
   const [page, setPage] = useState("presenca");
 
   const [units, setUnits] = useState([]);
-  const [students, setStudents] = useState([]);
+  const [studentsPub, setStudentsPub] = useState([]);
+  const [studentsPriv, setStudentsPriv] = useState([]);
+  const [roles, setRoles] = useState([]);
   const [classes, setClasses] = useState([]);
   const [attendance, setAttendance] = useState([]);
 
   useEffect(() => {
-    let unsubs = [];
-    ensureAnonymousAuth()
-      .then(() => {
-        unsubs = [
-          watch("units", setUnits),
-          watch("students", setStudents),
-          watch("classes", setClasses),
-          watch("attendance", setAttendance),
-        ];
-        setBooted(true);
-      })
-      .catch((e) => {
-        console.error("Falha na autenticação do Firebase", e);
-        setConnError(
-          "Não consegui conectar ao Firebase. Confira as chaves em .env e se a autenticação anônima está ativada no console."
-        );
-        setBooted(true);
-      });
-    return () => unsubs.forEach((u) => u());
+    return onAuthStateChanged(auth, async (user) => {
+      if (user && !user.isAnonymous && (await getMyRole(user.uid)) === "admin") setAuthed(true);
+      else setAuthed(false);
+      setBooted(true);
+    });
   }, []);
 
-  function handleLoginSuccess() {
-    sessionStorage.setItem("onan-authed", "true");
-    setAuthed(true);
-  }
+  useEffect(() => {
+    if (!authed) return;
+    const unsubs = [
+      watch("units", setUnits),
+      watch("students", setStudentsPub),
+      watch("studentsPrivate", setStudentsPriv),
+      watch("roles", setRoles),
+      watch("classes", setClasses),
+      watch("attendance", setAttendance),
+    ];
+    return () => unsubs.forEach((u) => u());
+  }, [authed]);
 
-  function handleLogout() {
-    sessionStorage.removeItem("onan-authed");
+  const students = useMemo(() => mergeStudents(studentsPub, studentsPriv), [studentsPub, studentsPriv]);
+
+  async function handleLogout() {
+    await logoutAny().catch(() => {});
     setAuthed(false);
     onBack();
   }
@@ -73,18 +72,8 @@ export default function AdminApp({ onBack }) {
     );
   }
 
-  if (connError) {
-    return (
-      <div style={{ background: C.bg }} className="w-full min-h-screen flex items-center justify-center p-6">
-        <div style={{ background: C.bgPanel, borderColor: C.red, color: C.text }} className="border rounded-md p-6 max-w-sm text-sm">
-          {connError}
-        </div>
-      </div>
-    );
-  }
-
   if (!authed) {
-    return <Login onSuccess={handleLoginSuccess} onBack={onBack} />;
+    return <Login onSuccess={() => setAuthed(true)} onBack={onBack} />;
   }
 
   return (
@@ -123,7 +112,7 @@ export default function AdminApp({ onBack }) {
       <div className="flex-1 p-4 sm:p-6">
         {page === "presenca" && <Presenca units={units} students={students} classes={classes} attendance={attendance} />}
         {page === "dashboard" && <Dashboard units={units} students={students} classes={classes} attendance={attendance} />}
-        {page === "cadastros" && <Cadastros units={units} students={students} />}
+        {page === "cadastros" && <Cadastros units={units} students={students} roles={roles} />}
       </div>
     </div>
   );

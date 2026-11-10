@@ -1,132 +1,50 @@
 # Team Onan — Presença
 
-Sistema de registro de presença e dashboard de frequência para a equipe de
-Muay Thai. React + Vite no front-end, Firebase (Firestore + Auth anônima)
-como banco de dados.
+Sistema de presença e dashboard para a equipe de Muay Thai. React + Vite no
+front-end; Firebase (Firestore + Authentication + Hosting).
 
-## O que tem aqui
+## Como o acesso funciona
 
-- **Presença** — unidade → período → professor → data → lista de alunos com
-  check de presença. Bloqueia com um aviso se o mesmo aluno já tiver sido
-  marcado no mesmo dia/período com outro professor.
-- **Dashboard** — total de aulas, total de presenças, média por aula, e
-  quebra por unidade e por aluno (taxa de frequência).
-- **Cadastros** — unidades, professores e alunos (aluno vinculado a uma
-  unidade).
-- Login por senha única compartilhada (não é autenticação individual).
+- **Administração**: login com e-mail + senha de uma conta criada por você no
+  console do Firebase. Ser admin = existir o documento `roles/{UID}` com
+  `role = "admin"` (criado à mão no console).
+- **Professores**: login por CPF + senha, **mais** o documento `roles/{UID}`
+  com `role = "professor"`, criado automaticamente quando a administração (ou
+  outro professor) aprova o cadastro. Só o campo "grau" não dá poder nenhum.
+- **Alunos**: login por CPF + senha. Cada aluno só lê as próprias presenças.
+- Dados sensíveis (CPF, nascimento, termo, autorização de menores) ficam na
+  coleção `studentsPrivate`, legível só pela equipe e pelo próprio dono.
+- O login anônimo do Firebase **deve ficar desativado**.
 
-## 1. Criar o projeto no Firebase
-
-1. Acesse [console.firebase.google.com](https://console.firebase.google.com)
-   e crie um projeto (ex: `team-onan`).
-2. No menu lateral, vá em **Build → Firestore Database** e clique em
-   "Criar banco de dados". Escolha uma região próxima (ex: `southamerica-east1`)
-   e comece em modo produção.
-3. Vá em **Build → Authentication → Sign-in method** e ative o provedor
-   **Anônimo**. É assim que o app se autentica com o Firestore por baixo dos
-   panos (a senha do app fica separada disso, veja abaixo).
-4. Ainda nas configurações do projeto (ícone de engrenagem → **Configurações
-   do projeto**), na aba **Geral**, role até "Seus apps" e clique no ícone
-   `</>` para registrar um app Web. Copie o objeto `firebaseConfig` que
-   aparece — você vai usar no próximo passo.
-
-## 2. Configurar o projeto localmente
+## Rodar localmente
 
 ```bash
 npm install
-cp .env.example .env
-```
-
-Abra o `.env` e cole os valores do `firebaseConfig` nas variáveis
-correspondentes (`VITE_FIREBASE_API_KEY`, `VITE_FIREBASE_AUTH_DOMAIN` etc).
-Aproveite e troque `VITE_APP_PASSWORD` pela senha que a equipe vai usar para
-entrar no app.
-
-```bash
+cp .env.example .env   # cole os valores do firebaseConfig
 npm run dev
 ```
 
-Abre em `http://localhost:5173`.
+## Publicação (Firebase Hosting, deploy automático)
 
-## 3. Publicar no GitHub
+A cada `git push` na branch `main`, o workflow `.github/workflows/deploy.yml`
+faz o build e publica no Firebase Hosting (projeto `teamonan-c9923`).
 
-```bash
-git init
-git add .
-git commit -m "Primeira versão do sistema de presença"
-git branch -M main
-git remote add origin https://github.com/SEU_USUARIO/teamonan.git
-git push -u origin main
-```
+Secrets necessários no GitHub (Settings → Secrets and variables → Actions):
+`VITE_FIREBASE_API_KEY`, `VITE_FIREBASE_AUTH_DOMAIN`, `VITE_FIREBASE_PROJECT_ID`,
+`VITE_FIREBASE_STORAGE_BUCKET`, `VITE_FIREBASE_MESSAGING_SENDER_ID`,
+`VITE_FIREBASE_APP_ID` e `FIREBASE_SERVICE_ACCOUNT` (chave JSON da conta de
+serviço com os papéis *Firebase Hosting Admin*, *Firebase Authentication Admin*
+e *API Keys Viewer*).
 
-O `.env` não é enviado (está no `.gitignore`) — cada pessoa que clonar o
-projeto precisa criar o próprio `.env` a partir do `.env.example`.
+As regras do Firestore (`firestore.rules`) são coladas manualmente em
+Firestore Database → Regras → Publicar.
 
-## 4. Publicar o site — GitHub Pages (deploy automático)
+## Limites conhecidos
 
-O repositório já vem com um workflow (`.github/workflows/deploy.yml`) que
-builda e publica o site sozinho a cada `git push` na branch `main`. Passos
-únicos de configuração:
-
-1. **Conferir o nome do repositório no `vite.config.js`.** A linha `base:
-   "/teamonan/"` precisa bater exatamente com o nome do repositório no
-   GitHub (é o que aparece na URL depois de `github.io/`). Se o repositório
-   se chamar diferente de `teamonan`, ajuste essa linha antes de commitar.
-2. **Cadastrar os secrets.** No GitHub, vá em **Settings → Secrets and
-   variables → Actions → New repository secret** e crie um secret para
-   cada uma destas chaves (os mesmos valores do seu `.env`):
-   - `VITE_FIREBASE_API_KEY`
-   - `VITE_FIREBASE_AUTH_DOMAIN`
-   - `VITE_FIREBASE_PROJECT_ID`
-   - `VITE_FIREBASE_STORAGE_BUCKET`
-   - `VITE_FIREBASE_MESSAGING_SENDER_ID`
-   - `VITE_FIREBASE_APP_ID`
-   - `VITE_APP_PASSWORD`
-
-   Isso é necessário porque o `.env` não vai pro GitHub — o workflow
-   precisa desses valores para gerar o build.
-3. **Ativar o GitHub Pages.** Em **Settings → Pages**, no campo "Source",
-   escolha **GitHub Actions** (não "Deploy from a branch").
-4. Dê `git push`. Acompanhe em **Actions**, na aba do repositório — quando
-   o workflow terminar (ícone verde), o site estará em
-   `https://SEU_USUARIO.github.io/teamonan/`.
-
-Se a página aparecer em branco depois do deploy, quase sempre é porque o
-passo 1 ou 2 ficou pendente — confira o console do navegador (F12): um erro
-404 pedindo `/src/main.jsx` indica que o `base` do Vite está errado ou que
-o build não rodou.
-
-### Alternativa: Firebase Hosting
-
-Se preferir hospedar no Firebase em vez do GitHub Pages:
-
-```bash
-npm install -g firebase-tools
-firebase login
-firebase init
-```
-
-No `firebase init`, marque **Hosting** e **Firestore**, selecione "Use an
-existing project" e escolha o projeto criado no passo 1. Quando perguntar a
-pasta pública, use `dist`; quando perguntar se é single-page app, responda
-"Sim".
-
-```bash
-npm run build
-firebase deploy
-```
-
-O terminal mostra a URL pública ao final (algo como
-`https://team-onan.web.app`).
-
-## Sobre segurança
-
-O login por senha única é só uma trava na interface — qualquer pessoa que
-souber a senha entra com o mesmo acesso. As regras do Firestore
-(`firestore.rules`) liberam leitura/escrita para qualquer usuário
-autenticado (mesmo anônimo), o que é suficiente para um app interno de
-equipe, mas não é um controle de acesso por pessoa. Se no futuro quiser
-saber *quem* marcou cada presença ou ter permissões diferentes por
-professor, o próximo passo natural é trocar a autenticação anônima por
-login individual (Firebase Auth com e-mail/senha) — me chama quando quiser
-migrar.
+- CPF não prova identidade: quem souber o CPF de alguém ainda sem login pode
+  tentar "Concluir cadastro" (a data de nascimento precisa bater com a
+  registrada pela equipe).
+- A janela de 7 dias para trocar o grau é validada só na interface.
+- Professores aprovados enxergam CPF/nascimento/autorizações de todos.
+- A chave de API do Firebase no site é pública por desenho; quem protege os
+  dados são as regras.

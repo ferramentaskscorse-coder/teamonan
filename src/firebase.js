@@ -1,8 +1,7 @@
 import { initializeApp } from "firebase/app";
-import { getFirestore, doc, getDoc, setDoc, updateDoc, serverTimestamp } from "firebase/firestore";
+import { getFirestore, doc, getDoc, setDoc, writeBatch, serverTimestamp } from "firebase/firestore";
 import {
   getAuth,
-  signInAnonymously,
   onAuthStateChanged,
   signOut,
   createUserWithEmailAndPassword,
@@ -28,23 +27,34 @@ export const db = getFirestore(app);
 export const auth = getAuth(app);
 
 // ---------------------------------------------------------------------------
-// Modo ADMIN (equipe/mestre) — continua usando autenticação anônima do
-// Firebase por baixo dos panos, protegida na interface pela senha única
-// (ver pages/Login.jsx). Sem identidade própria: é só um "passe" para o
-// Firestore aceitar leitura/escrita.
+// Modo ADMIN — login real (e-mail + senha) de uma conta criada por você no
+// console do Firebase. Ser admin = existir o documento roles/{uid} com
+// role == "admin" (criado manualmente no console; ninguém consegue se
+// promover pelo app, as regras bloqueiam).
 // ---------------------------------------------------------------------------
-export function ensureAnonymousAuth() {
-  return new Promise((resolve, reject) => {
-    const unsubscribe = onAuthStateChanged(
-      auth,
-      (user) => {
-        unsubscribe();
-        if (user) resolve(user);
-        else signInAnonymously(auth).then(resolve).catch(reject);
-      },
-      reject
-    );
-  });
+export async function getMyRole(uid) {
+  try {
+    const snap = await getDoc(doc(db, "roles", uid));
+    return snap.exists() ? snap.data().role || null : null;
+  } catch (e) {
+    return null;
+  }
+}
+
+export async function loginAdmin(email, senha) {
+  const cred = await signInWithEmailAndPassword(auth, email.trim(), senha);
+  const role = await getMyRole(cred.user.uid);
+  if (role !== "admin") {
+    await signOut(auth);
+    const err = new Error("not-admin");
+    err.code = "app/not-admin";
+    throw err;
+  }
+  return cred.user;
+}
+
+export function resetAdminPassword(email) {
+  return sendPasswordResetEmail(auth, email.trim());
 }
 
 // ---------------------------------------------------------------------------
@@ -106,13 +116,21 @@ export async function claimExistingStudent(studentId, cpf, senha, recoveryEmail,
       // segue com o e-mail sintético se não conseguir trocar
     }
   }
-  await updateDoc(doc(db, "students", studentId), {
-    uid,
-    dataNascimento: dataNascimento || "",
-    termosAceitos: true,
-    termosAceitosEm: serverTimestamp(),
-  });
-  await setCpfIndex(cpf, authEmail, uid);
+  try {
+    const batch = writeBatch(db);
+    batch.update(doc(db, "students", studentId), { uid });
+    batch.set(
+      doc(db, "studentsPrivate", studentId),
+      { uid, dataNascimento: dataNascimento || "", termosAceitos: true, termosAceitosEm: serverTimestamp() },
+      { merge: true }
+    );
+    await batch.commit();
+    await setCpfIndex(cpf, authEmail, uid);
+  } catch (e) {
+    // não deixa uma conta "órfã" para trás (senão a pessoa não consegue tentar de novo)
+    await cred.user.delete().catch(() => {});
+    throw e;
+  }
   return cred;
 }
 

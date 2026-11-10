@@ -1,7 +1,8 @@
 import { useState, useEffect } from "react";
-import { collection, onSnapshot, addDoc, updateDoc, deleteDoc, doc, setDoc, serverTimestamp } from "firebase/firestore";
+import { collection, onSnapshot, addDoc, updateDoc, deleteDoc, doc, setDoc, query, where, serverTimestamp } from "firebase/firestore";
 import { Camera, Check, LogOut, Pencil, AlertTriangle, Loader2, Users, Clock, X } from "lucide-react";
-import { db, auth, logoutAny, setCpfIndex } from "../firebase";
+import { db, auth, logoutAny, setCpfIndex, getMyRole } from "../firebase";
+import { createStudent, deleteStudent, approveStudent } from "../data";
 import { C, PERIODS, GRAUS, tipoFromGrau, fmtDate, todayISO, grauEdicaoLiberada, calcularIdade, ehMenorDeIdade, compressPhoto } from "../theme";
 import { Select, FieldLabel, Modal, TermoAceite } from "../ui";
 import logo from "../assets/logo.jpg";
@@ -13,19 +14,37 @@ export default function AlunoHome({ onBack }) {
   const [classes, setClasses] = useState([]);
   const [attendance, setAttendance] = useState([]);
   const [studentsLoaded, setStudentsLoaded] = useState(false);
+  // Acesso de professor vem do documento roles/{uid} (criado por quem
+  // aprova) — o campo "tipo" do cadastro sozinho não dá nenhum poder.
+  const [role, setRole] = useState(undefined);
+  const isStaffUser = role === "professor" || role === "admin";
 
   useEffect(() => {
+    getMyRole(uid).then(setRole);
+  }, [uid]);
+
+  useEffect(() => {
+    if (role === undefined) return;
+    const mapDocs = (s) => s.docs.map((d) => ({ id: d.id, ...d.data() }));
+    const onErr = (n) => (e) => console.error(`Falha ao sincronizar ${n}`, e);
+    const attQuery = isStaffUser
+      ? collection(db, "attendance")
+      : query(collection(db, "attendance"), where("studentUid", "==", uid));
     const unsubs = [
-      onSnapshot(collection(db, "units"), (s) => setUnits(s.docs.map((d) => ({ id: d.id, ...d.data() })))),
-      onSnapshot(collection(db, "students"), (s) => {
-        setStudents(s.docs.map((d) => ({ id: d.id, ...d.data() })));
-        setStudentsLoaded(true);
-      }),
-      onSnapshot(collection(db, "classes"), (s) => setClasses(s.docs.map((d) => ({ id: d.id, ...d.data() })))),
-      onSnapshot(collection(db, "attendance"), (s) => setAttendance(s.docs.map((d) => ({ id: d.id, ...d.data() })))),
+      onSnapshot(collection(db, "units"), (s) => setUnits(mapDocs(s)), onErr("units")),
+      onSnapshot(
+        collection(db, "students"),
+        (s) => {
+          setStudents(mapDocs(s));
+          setStudentsLoaded(true);
+        },
+        onErr("students")
+      ),
+      onSnapshot(collection(db, "classes"), (s) => setClasses(mapDocs(s)), onErr("classes")),
+      onSnapshot(attQuery, (s) => setAttendance(mapDocs(s)), onErr("attendance")),
     ];
     return () => unsubs.forEach((u) => u());
-  }, []);
+  }, [role, isStaffUser, uid]);
 
   const me = students.find((s) => s.uid === uid);
   const professores = students.filter((s) => s.tipo === "professor");
@@ -77,7 +96,13 @@ export default function AlunoHome({ onBack }) {
           </div>
         ) : (
           <>
-            {me.tipo === "professor" && (
+            {me.tipo === "professor" && !isStaffUser && (
+              <div style={{ background: C.bgPanel, borderColor: C.brass, color: C.brass }} className="border rounded-md p-4 text-sm flex items-center gap-2">
+                <Clock size={16} className="shrink-0" />
+                O acesso de professor ainda não foi liberado. Fale com a administração.
+              </div>
+            )}
+            {me.tipo === "professor" && isStaffUser && (
               <>
                 <AprovacoesCard students={students} units={units} />
                 <CadastrarAlunoCard units={units} />
@@ -136,7 +161,7 @@ function CompleteCadastro({ units, onLogout }) {
         // bug que fazia essa conta ficar presa em "não encontrado" depois).
         await setCpfIndex(cpf, auth.currentUser.email, auth.currentUser.uid);
       }
-      await addDoc(collection(db, "students"), {
+      await createStudent({
         uid: auth.currentUser.uid,
         name: name.trim(),
         cpf,
@@ -343,12 +368,12 @@ function AprovacoesCard({ students, units }) {
   const [confirmandoRecusa, setConfirmandoRecusa] = useState(null);
   if (pendentes.length === 0) return null;
 
-  async function aprovar(id) {
-    await updateDoc(doc(db, "students", id), { status: "aprovado", approvedAt: serverTimestamp() });
+  async function aprovar(s) {
+    await approveStudent(s);
   }
 
   async function recusar(id) {
-    await deleteDoc(doc(db, "students", id));
+    await deleteStudent(id);
     setConfirmandoRecusa(null);
   }
 
@@ -396,7 +421,7 @@ function AprovacoesCard({ students, units }) {
                   <X size={13} />
                   Recusar
                 </button>
-                <button onClick={() => aprovar(s.id)} style={{ background: C.red, color: C.text }} className="rounded-md px-3 py-1.5 text-xs font-medium flex items-center gap-1">
+                <button onClick={() => aprovar(s)} style={{ background: C.red, color: C.text }} className="rounded-md px-3 py-1.5 text-xs font-medium flex items-center gap-1">
                   <Check size={13} />
                   Aprovar
                 </button>
@@ -489,12 +514,12 @@ function CadastrarAlunoCard({ units }) {
         payload.responsavelNome = form.responsavelNome.trim();
         payload.autorizacaoResponsavelFoto = autorizacaoFoto;
       }
-      const ref = await addDoc(collection(db, "students"), payload);
+      const newId = await createStudent(payload);
       const cpfKey = payload.cpf.replace(/\D/g, "");
       if (cpfKey) {
         // mesmo padrão do cadastro pelo admin: sem login ainda, então
         // authEmail fica nulo e o que aponta pro cadastro é o studentId.
-        await setDoc(doc(db, "cpfIndex", cpfKey), { studentId: ref.id, authEmail: null }).catch(() => {});
+        await setDoc(doc(db, "cpfIndex", cpfKey), { studentId: newId, authEmail: null }).catch(() => {});
       }
       setSucesso(`${payload.name} cadastrado(a) com sucesso.`);
       resetForm();
@@ -659,7 +684,12 @@ function TurmaCard({ me, units, students, classes, attendance }) {
         const ref1 = await addDoc(collection(db, "classes"), { unitId, period: periodo, teacherId: me.id, date });
         classId = ref1.id;
       }
-      await addDoc(collection(db, "attendance"), { classId, studentId: personId, confirmedAt: serverTimestamp() });
+      await addDoc(collection(db, "attendance"), {
+        classId,
+        studentId: personId,
+        studentUid: students.find((s) => s.id === personId)?.uid || null,
+        confirmedAt: serverTimestamp(),
+      });
     } finally {
       setBusy(false);
     }
@@ -825,6 +855,7 @@ function CheckInCard({ me, units, professores, classes, attendance }) {
       await addDoc(collection(db, "attendance"), {
         classId,
         studentId: me.id,
+        studentUid: me.uid || auth.currentUser.uid,
         photoUrl: photoDataUrl,
         selfCheckIn: true,
         confirmedAt: serverTimestamp(),

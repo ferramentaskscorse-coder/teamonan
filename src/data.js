@@ -1,0 +1,77 @@
+import { collection, doc, writeBatch, serverTimestamp } from "firebase/firestore";
+import { db } from "./firebase";
+
+// Dados sensíveis ficam em "studentsPrivate" (mesmo id do aluno), legíveis
+// só pela equipe e pelo próprio dono. Em "students" ficam só os campos
+// públicos (nome, unidade, período, grau, tipo, status...).
+export const PRIVATE_FIELDS = [
+  "cpf",
+  "dataNascimento",
+  "responsavelNome",
+  "autorizacaoResponsavelFoto",
+  "termosAceitos",
+  "termosAceitosEm",
+];
+
+export function splitStudent(data) {
+  const pub = {};
+  const priv = {};
+  for (const [k, v] of Object.entries(data)) {
+    if (v === undefined) continue;
+    if (PRIVATE_FIELDS.includes(k)) priv[k] = v;
+    else pub[k] = v;
+  }
+  return { pub, priv };
+}
+
+// Cria aluno + parte privada de forma atômica. Retorna o id.
+export async function createStudent(data) {
+  const ref = doc(collection(db, "students"));
+  const { pub, priv } = splitStudent(data);
+  const batch = writeBatch(db);
+  batch.set(ref, pub);
+  const privData = { ...priv };
+  if (pub.uid) privData.uid = pub.uid;
+  if (Object.keys(privData).length) batch.set(doc(db, "studentsPrivate", ref.id), privData);
+  await batch.commit();
+  return ref.id;
+}
+
+export async function updateStudent(id, data) {
+  const { pub, priv } = splitStudent(data);
+  const batch = writeBatch(db);
+  if (Object.keys(pub).length) batch.update(doc(db, "students", id), pub);
+  if (Object.keys(priv).length) batch.set(doc(db, "studentsPrivate", id), priv, { merge: true });
+  await batch.commit();
+}
+
+export async function deleteStudent(id) {
+  const batch = writeBatch(db);
+  batch.delete(doc(db, "students", id));
+  batch.delete(doc(db, "studentsPrivate", id));
+  await batch.commit();
+}
+
+// Une as listas (público + privado) para a equipe continuar usando s.cpf etc.
+export function mergeStudents(students, privList) {
+  const byId = {};
+  for (const p of privList) byId[p.id] = p;
+  return students.map((s) => {
+    const p = byId[s.id];
+    if (!p) return s;
+    const { id, ...rest } = p;
+    return { ...rest, ...s };
+  });
+}
+
+
+// Aprova um cadastro. Se for professor e já tiver login, libera também o
+// acesso de professor (roles/{uid}).
+export async function approveStudent(s) {
+  const batch = writeBatch(db);
+  batch.update(doc(db, "students", s.id), { status: "aprovado", approvedAt: serverTimestamp() });
+  if (s.tipo === "professor" && s.uid) {
+    batch.set(doc(db, "roles", s.uid), { role: "professor", studentId: s.id, grantedAt: serverTimestamp() });
+  }
+  await batch.commit();
+}

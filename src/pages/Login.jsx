@@ -1,21 +1,47 @@
 import { useState } from "react";
 import { C } from "../theme";
+import { loginAdmin, resetAdminPassword } from "../firebase";
 import logo from "../assets/logo.jpg";
 
-const SHARED_PASSWORD = import.meta.env.VITE_APP_PASSWORD || "teamonan2026";
+const inputCls = "border rounded-md px-3 py-2 text-sm outline-none";
 
 export default function Login({ onSuccess, onBack }) {
-  const [pwInput, setPwInput] = useState("");
-  const [pwError, setPwError] = useState("");
+  const [email, setEmail] = useState("");
+  const [senha, setSenha] = useState("");
+  const [erro, setErro] = useState("");
+  const [info, setInfo] = useState("");
+  const [busy, setBusy] = useState(false);
 
-  function handleLogin(e) {
+  async function handleLogin(e) {
     e.preventDefault();
-    if (pwInput === SHARED_PASSWORD) {
-      setPwError("");
-      onSuccess();
-    } else {
-      setPwError("Senha incorreta.");
+    setErro("");
+    setInfo("");
+    setBusy(true);
+    try {
+      const user = await loginAdmin(email, senha);
+      onSuccess(user);
+    } catch (err) {
+      if (err.code === "app/not-admin") setErro("Esta conta não tem acesso de administrador.");
+      else if (err.code === "auth/too-many-requests") setErro("Muitas tentativas. Aguarde alguns minutos.");
+      else setErro("E-mail ou senha incorretos.");
+    } finally {
+      setBusy(false);
     }
+  }
+
+  async function handleReset() {
+    setErro("");
+    setInfo("");
+    if (!email.trim()) {
+      setErro("Digite seu e-mail acima para receber o link de nova senha.");
+      return;
+    }
+    try {
+      await resetAdminPassword(email);
+    } catch (e) {
+      // não revela se o e-mail existe
+    }
+    setInfo("Se este e-mail for de uma conta, enviamos um link para criar nova senha.");
   }
 
   return (
@@ -27,32 +53,55 @@ export default function Login({ onSuccess, onBack }) {
       >
         <div className="flex flex-col items-center gap-3 mb-2">
           <img src={logo} alt="Team Onan" className="w-16 h-16 rounded-full object-cover" style={{ border: `2px solid ${C.red}` }} />
-          <div className="text-center">
-            <div style={{ color: C.text }} className="font-bold text-lg tracking-tight">
-              Team Onan
-            </div>
+          <div style={{ color: C.text }} className="font-bold text-lg tracking-tight">
+            Team Onan
+          </div>
+          <div style={{ color: C.textDim }} className="text-xs">
+            Acesso da administração
           </div>
         </div>
         <label className="flex flex-col gap-1.5">
           <span style={{ color: C.textDim }} className="text-xs">
-            Senha de acesso
+            E-mail
           </span>
           <input
-            type="password"
-            value={pwInput}
-            onChange={(e) => setPwInput(e.target.value)}
+            type="email"
+            autoComplete="username"
+            value={email}
+            onChange={(e) => setEmail(e.target.value)}
             style={{ background: C.bgRaised, borderColor: C.line, color: C.text }}
-            className="border rounded-md px-3 py-2 text-sm outline-none"
+            className={inputCls}
             autoFocus
           />
         </label>
-        {pwError && (
+        <label className="flex flex-col gap-1.5">
+          <span style={{ color: C.textDim }} className="text-xs">
+            Senha
+          </span>
+          <input
+            type="password"
+            autoComplete="current-password"
+            value={senha}
+            onChange={(e) => setSenha(e.target.value)}
+            style={{ background: C.bgRaised, borderColor: C.line, color: C.text }}
+            className={inputCls}
+          />
+        </label>
+        {erro && (
           <div style={{ color: C.red }} className="text-xs -mt-2">
-            {pwError}
+            {erro}
           </div>
         )}
-        <button type="submit" style={{ background: C.red, color: C.text }} className="rounded-md py-2 text-sm font-semibold">
-          Entrar
+        {info && (
+          <div style={{ color: C.textDim }} className="text-xs -mt-2">
+            {info}
+          </div>
+        )}
+        <button type="submit" disabled={busy} style={{ background: C.red, color: C.text, opacity: busy ? 0.6 : 1 }} className="rounded-md py-2 text-sm font-semibold">
+          {busy ? "Entrando..." : "Entrar"}
+        </button>
+        <button type="button" onClick={handleReset} style={{ color: C.textDim }} className="text-xs text-center underline underline-offset-2">
+          Esqueci minha senha
         </button>
         {onBack && (
           <button type="button" onClick={onBack} style={{ color: C.textFaint }} className="text-xs text-center underline underline-offset-2">
