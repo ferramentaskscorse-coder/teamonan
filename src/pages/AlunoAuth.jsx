@@ -4,7 +4,7 @@ import { updateEmail } from "firebase/auth";
 import { signUpAluno, loginAluno, setCpfIndex, requestPasswordReset, cpfToEmail, getCpfIndexEntry, claimExistingStudent, db } from "../firebase";
 import { createStudent } from "../data";
 import { C, PERIODS, GRAUS, tipoFromGrau, ehMenorDeIdade } from "../theme";
-import { Select, FieldLabel, TermoAceite, FotoCampo } from "../ui";
+import { Select, FieldLabel, TermoAceite, FotoCampo, BlocoResponsavel, validarResponsavel } from "../ui";
 import logo from "../assets/logo.jpg";
 
 function normalizeCpf(cpf) {
@@ -168,6 +168,9 @@ export default function AlunoAuth({ onBack }) {
   const [recoveryEmail, setRecoveryEmail] = useState("");
   const [signupAceite, setSignupAceite] = useState(false);
   const [docFoto, setDocFoto] = useState(null);
+  const [respForm, setRespForm] = useState({ responsavelNome: "", responsavelDocTipo: "", responsavelDocNumero: "" });
+  const [respDocFoto, setRespDocFoto] = useState(null);
+  const [autorizacaoFoto, setAutorizacaoFoto] = useState(null);
   const isProfessor = tipoFromGrau(grau) === "professor";
   const menorDeIdade = ehMenorDeIdade(dataNascimento);
 
@@ -182,7 +185,6 @@ export default function AlunoAuth({ onBack }) {
       setError("Preencha a data de nascimento.");
       return;
     }
-    if (menorDeIdade) return;
     if (!isProfessor && (!unitId || !periodo)) {
       setError("Para aluno, unidade e período são obrigatórios.");
       return;
@@ -195,7 +197,13 @@ export default function AlunoAuth({ onBack }) {
       setError("As senhas não conferem.");
       return;
     }
-    if (!docFoto) {
+    if (menorDeIdade) {
+      const msg = validarResponsavel(respForm, respDocFoto, autorizacaoFoto);
+      if (msg) {
+        setError(msg);
+        return;
+      }
+    } else if (!docFoto) {
       setError("Anexe uma foto sua segurando um documento com foto (RG ou CNH).");
       return;
     }
@@ -250,7 +258,15 @@ export default function AlunoAuth({ onBack }) {
         grau: grau || "",
         uid,
         status: "pendente",
-        docFoto,
+        ...(menorDeIdade
+          ? {
+              responsavelNome: respForm.responsavelNome.trim(),
+              responsavelDocTipo: respForm.responsavelDocTipo,
+              responsavelDocNumero: respForm.responsavelDocNumero.trim(),
+              responsavelDocFoto: respDocFoto,
+              autorizacaoResponsavelFoto: autorizacaoFoto || null,
+            }
+          : { docFoto }),
         termosAceitos: true,
         termosAceitosEm: serverTimestamp(),
       });
@@ -485,13 +501,7 @@ export default function AlunoAuth({ onBack }) {
               />
             </div>
 
-            {menorDeIdade ? (
-              <div style={{ background: C.redDim, color: C.text }} className="rounded-md p-3 text-sm leading-relaxed">
-                Como você é menor de 18 anos, seu cadastro precisa ser feito por um professor ou pela equipe. Leve seu
-                responsável: ele informa o <b>nome completo</b> e o <b>documento (CPF ou CNH)</b> e tira uma <b>foto dele
-                segurando o documento</b>. Fale com eles pessoalmente.
-              </div>
-            ) : (
+            {(
               <>
                 <div>
                   <FieldLabel>Grau</FieldLabel>
@@ -545,7 +555,19 @@ export default function AlunoAuth({ onBack }) {
                     className="border rounded-md px-3 py-2 text-sm outline-none w-full"
                   />
                 </div>
-                <FotoCampo value={docFoto} onChange={setDocFoto} label="Foto sua segurando o documento" trocarLabel="Trocar foto" hint="Tire uma foto sua segurando um documento com foto (RG ou CNH), com o rosto e o documento bem visíveis." />
+                {menorDeIdade ? (
+                  <BlocoResponsavel
+                    form={respForm}
+                    setField={(k, v) => setRespForm((f) => ({ ...f, [k]: v }))}
+                    dataNascimento={dataNascimento}
+                    autorizacaoFoto={autorizacaoFoto}
+                    setAutorizacaoFoto={setAutorizacaoFoto}
+                    docFoto={respDocFoto}
+                    setDocFoto={setRespDocFoto}
+                  />
+                ) : (
+                  <FotoCampo value={docFoto} onChange={setDocFoto} label="Foto sua segurando o documento" trocarLabel="Trocar foto" hint="Tire uma foto sua segurando um documento com foto (RG ou CNH), com o rosto e o documento bem visíveis." />
+                )}
                 <TermoAceite checked={signupAceite} onChange={setSignupAceite} />
                 {error && (
                   <div style={{ color: C.red }} className="text-xs">
