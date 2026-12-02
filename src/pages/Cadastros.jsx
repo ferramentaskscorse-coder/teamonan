@@ -3,7 +3,7 @@ import { collection, query, where, onSnapshot, addDoc, updateDoc, deleteDoc, doc
 import Papa from "papaparse";
 import * as XLSX from "xlsx";
 import { Plus, Trash2, Pencil, X, Mic, Upload, Loader2, AlertTriangle, Check, Clock, Camera } from "lucide-react";
-import { db } from "../firebase";
+import { db, auth } from "../firebase";
 import { createStudent, updateStudent, deleteStudent, approveStudent, splitStudent, PRIVATE_FIELDS } from "../data";
 import { C, PERIODS, GRAUS, tipoFromGrau, fmtDate, grauEdicaoLiberada, seteDiasAPartirDeHoje, calcularIdade, ehMenorDeIdade, compressPhoto } from "../theme";
 import { Select, Modal, BlocoResponsavel, validarResponsavel } from "../ui";
@@ -20,6 +20,10 @@ function normalize(str) {
 export default function Cadastros({ units, students, roles = [] }) {
   const [tab, setTab] = useState("unidades");
   const pendentesCount = students.filter((s) => s.status === "pendente").length;
+  // Manutenção só aparece para quem tem dev:true no próprio documento roles/{uid}
+  // (só você, no console). É controle de tela; as regras continuam sendo admin.
+  const uid = auth.currentUser?.uid;
+  const isDev = !!uid && roles.some((r) => r.id === uid && r.dev === true);
 
   return (
     <div className="max-w-2xl">
@@ -29,7 +33,7 @@ export default function Cadastros({ units, students, roles = [] }) {
           ["pessoas", "Alunos e Professores"],
           ["aprovacoes", `Aprovações${pendentesCount ? ` (${pendentesCount})` : ""}`],
           ["termos", "Termos"],
-          ["manutencao", "Manutenção"],
+          ...(isDev ? [["manutencao", "Manutenção"]] : []),
         ].map(([key, label]) => (
           <button
             key={key}
@@ -46,7 +50,7 @@ export default function Cadastros({ units, students, roles = [] }) {
       {tab === "pessoas" && <PeopleList units={units} students={students} />}
       {tab === "aprovacoes" && <Aprovacoes students={students} units={units} />}
       {tab === "termos" && <Termos students={students} />}
-      {tab === "manutencao" && <Manutencao students={students} roles={roles} />}
+      {isDev && tab === "manutencao" && <Manutencao students={students} roles={roles} />}
     </div>
   );
 }
