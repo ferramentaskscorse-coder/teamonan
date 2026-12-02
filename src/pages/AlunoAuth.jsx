@@ -95,8 +95,8 @@ export default function AlunoAuth({ onBack }) {
     // (com foto) já foi coletada na hora desse cadastro. Por isso não
     // bloqueia por idade aqui, só no "Criar cadastro" (onde ninguém colheu
     // autorização nenhuma).
-    if (!claimMenor && !claimDocFoto) {
-      setError("Anexe uma foto sua segurando um documento com foto (RG ou CNH).");
+    if (!claimDocFoto) {
+      setError("Anexe uma foto sua segurando um documento oficial com foto (RG ou CNH).");
       return;
     }
     if (claimSenha.length < 6) {
@@ -113,7 +113,7 @@ export default function AlunoAuth({ onBack }) {
     }
     setBusy(true);
     try {
-      await claimExistingStudent(claimStudentId, claimCpf, claimSenha, claimEmail.trim() || null, claimDataNascimento, claimMenor ? null : claimDocFoto);
+      await claimExistingStudent(claimStudentId, claimCpf, claimSenha, claimEmail.trim() || null, claimDataNascimento, claimDocFoto);
     } catch (err) {
       if (err.code === "auth/email-already-in-use") {
         setError('Esse CPF já tem uma senha criada. Use a opção "Entrar".');
@@ -203,8 +203,9 @@ export default function AlunoAuth({ onBack }) {
         setError(msg);
         return;
       }
-    } else if (!docFoto) {
-      setError("Anexe uma foto sua segurando um documento com foto (RG ou CNH).");
+    }
+    if (!docFoto) {
+      setError("Anexe uma foto sua segurando um documento oficial com foto (RG ou CNH).");
       return;
     }
     if (!signupAceite) {
@@ -258,6 +259,7 @@ export default function AlunoAuth({ onBack }) {
         grau: grau || "",
         uid,
         status: "pendente",
+        docFoto,
         ...(menorDeIdade
           ? {
               responsavelNome: respForm.responsavelNome.trim(),
@@ -266,7 +268,7 @@ export default function AlunoAuth({ onBack }) {
               responsavelDocFoto: respDocFoto,
               autorizacaoResponsavelFoto: autorizacaoFoto || null,
             }
-          : { docFoto }),
+          : {}),
         termosAceitos: true,
         termosAceitosEm: serverTimestamp(),
       });
@@ -444,8 +446,8 @@ export default function AlunoAuth({ onBack }) {
                 className="border rounded-md px-3 py-2 text-sm outline-none w-full"
               />
             </div>
-            {claimDataNascimento && !claimMenor && (
-              <FotoCampo value={claimDocFoto} onChange={setClaimDocFoto} label="Foto sua segurando o documento" trocarLabel="Trocar foto" hint="Tire uma foto sua segurando um documento com foto (RG ou CNH), com o rosto e o documento bem visíveis." />
+            {claimDataNascimento && (
+              <FotoCampo value={claimDocFoto} onChange={setClaimDocFoto} label="Foto sua segurando um documento oficial com foto" trocarLabel="Trocar foto" hint="Tire uma foto sua segurando um documento oficial com foto (RG ou CNH), com o rosto e o documento bem visíveis." />
             )}
             {claimMenor && (
               <div style={{ color: C.textFaint }} className="text-xs leading-relaxed">
@@ -501,6 +503,17 @@ export default function AlunoAuth({ onBack }) {
               />
             </div>
 
+            {menorDeIdade && (
+              <BlocoResponsavel
+                form={respForm}
+                setField={(k, v) => setRespForm((f) => ({ ...f, [k]: v }))}
+                dataNascimento={dataNascimento}
+                autorizacaoFoto={autorizacaoFoto}
+                setAutorizacaoFoto={setAutorizacaoFoto}
+                docFoto={respDocFoto}
+                setDocFoto={setRespDocFoto}
+              />
+            )}
             {(
               <>
                 <div>
@@ -555,19 +568,7 @@ export default function AlunoAuth({ onBack }) {
                     className="border rounded-md px-3 py-2 text-sm outline-none w-full"
                   />
                 </div>
-                {menorDeIdade ? (
-                  <BlocoResponsavel
-                    form={respForm}
-                    setField={(k, v) => setRespForm((f) => ({ ...f, [k]: v }))}
-                    dataNascimento={dataNascimento}
-                    autorizacaoFoto={autorizacaoFoto}
-                    setAutorizacaoFoto={setAutorizacaoFoto}
-                    docFoto={respDocFoto}
-                    setDocFoto={setRespDocFoto}
-                  />
-                ) : (
-                  <FotoCampo value={docFoto} onChange={setDocFoto} label="Foto sua segurando o documento" trocarLabel="Trocar foto" hint="Tire uma foto sua segurando um documento com foto (RG ou CNH), com o rosto e o documento bem visíveis." />
-                )}
+                <FotoCampo value={docFoto} onChange={setDocFoto} label="Foto sua segurando um documento oficial com foto" trocarLabel="Trocar foto" hint="Tire uma foto sua segurando um documento oficial com foto (RG ou CNH), com o rosto e o documento bem visíveis." />
                 <TermoAceite checked={signupAceite} onChange={setSignupAceite} />
                 {error && (
                   <div style={{ color: C.red }} className="text-xs">

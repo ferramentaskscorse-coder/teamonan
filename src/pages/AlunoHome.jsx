@@ -125,6 +125,9 @@ function CompleteCadastro({ units, onLogout }) {
   const [grau, setGrau] = useState("");
   const [aceite, setAceite] = useState(false);
   const [docFoto, setDocFoto] = useState(null);
+  const [respForm, setRespForm] = useState({ responsavelNome: "", responsavelDocTipo: "", responsavelDocNumero: "" });
+  const [respDocFoto, setRespDocFoto] = useState(null);
+  const [autorizacaoFoto, setAutorizacaoFoto] = useState(null);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const isProfessor = tipoFromGrau(grau) === "professor";
@@ -146,13 +149,19 @@ function CompleteCadastro({ units, onLogout }) {
       setError("Preencha sua data de nascimento.");
       return;
     }
-    if (menorDeIdade) return;
+    if (menorDeIdade) {
+      const msg = validarResponsavel(respForm, respDocFoto, autorizacaoFoto);
+      if (msg) {
+        setError(msg);
+        return;
+      }
+    }
     if (!isProfessor && (!unitId || !periodo)) {
       setError("Para aluno, unidade e período são obrigatórios.");
       return;
     }
     if (!docFoto) {
-      setError("Anexe uma foto sua segurando um documento com foto (RG ou CNH).");
+      setError("Anexe uma foto sua segurando um documento oficial com foto (RG ou CNH).");
       return;
     }
     if (!aceite) {
@@ -177,6 +186,15 @@ function CompleteCadastro({ units, onLogout }) {
         grau: grau || "",
         status: "pendente",
         docFoto,
+        ...(menorDeIdade
+          ? {
+              responsavelNome: respForm.responsavelNome.trim(),
+              responsavelDocTipo: respForm.responsavelDocTipo,
+              responsavelDocNumero: respForm.responsavelDocNumero.trim(),
+              responsavelDocFoto: respDocFoto,
+              autorizacaoResponsavelFoto: autorizacaoFoto || null,
+            }
+          : {}),
         termosAceitos: true,
         termosAceitosEm: serverTimestamp(),
       });
@@ -226,13 +244,18 @@ function CompleteCadastro({ units, onLogout }) {
           />
         </div>
 
-        {menorDeIdade ? (
-          <div style={{ background: C.redDim, color: C.text }} className="rounded-md p-3 text-sm leading-relaxed">
-            Como você é menor de 18 anos, seu cadastro precisa ser feito por um professor ou pela equipe. Leve seu
-            responsável: ele informa o <b>nome completo</b> e o <b>documento (CPF ou CNH)</b> e tira uma <b>foto dele
-            segurando o documento</b>. Fale com eles pessoalmente.
-          </div>
-        ) : (
+        {menorDeIdade && (
+          <BlocoResponsavel
+            form={respForm}
+            setField={(k, v) => setRespForm((f) => ({ ...f, [k]: v }))}
+            dataNascimento={dataNascimento}
+            autorizacaoFoto={autorizacaoFoto}
+            setAutorizacaoFoto={setAutorizacaoFoto}
+            docFoto={respDocFoto}
+            setDocFoto={setRespDocFoto}
+          />
+        )}
+        {(
           <>
         <div>
           <FieldLabel>Grau</FieldLabel>
@@ -256,7 +279,7 @@ function CompleteCadastro({ units, onLogout }) {
           />
         </div>
 
-        <FotoCampo value={docFoto} onChange={setDocFoto} label="Foto sua segurando o documento" trocarLabel="Trocar foto" hint="Tire uma foto sua segurando um documento com foto (RG ou CNH), com o rosto e o documento bem visíveis." />
+        <FotoCampo value={docFoto} onChange={setDocFoto} label="Foto sua segurando um documento oficial com foto" trocarLabel="Trocar foto" hint="Tire uma foto sua segurando um documento oficial com foto (RG ou CNH), com o rosto e o documento bem visíveis." />
         <TermoAceite checked={aceite} onChange={setAceite} />
 
         {error && (
