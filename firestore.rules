@@ -100,10 +100,17 @@ service cloud.firestore {
             && signedIn()
             && request.resource.data.get('uid', null) == request.auth.uid
             && request.resource.data.diff(resource.data).affectedKeys()
-                 .hasOnly(['uid', 'dataNascimento', 'termosAceitos', 'termosAceitosEm'])
+                 .hasOnly(['uid', 'dataNascimento', 'termosAceitos', 'termosAceitosEm', 'docFoto'])
             && (resource.data.get('dataNascimento', '') == ''
                 || request.resource.data.get('dataNascimento', '') == resource.data.get('dataNascimento', '')));
       allow delete: if isStaff();
+    }
+
+    // ---------- histórico de graus (com foto do certificado) ----------
+    match /grauHistorico/{id} {
+      allow read: if isStaff();
+      allow create: if isAdmin();
+      allow update, delete: if isAdmin();
     }
 
     // ---------- aulas ----------
