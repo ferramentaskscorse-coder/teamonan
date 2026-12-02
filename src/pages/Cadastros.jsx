@@ -1,12 +1,12 @@
-import { useState, useRef } from "react";
-import { collection, addDoc, updateDoc, deleteDoc, doc, setDoc, getDoc, getDocs, writeBatch, deleteField, serverTimestamp } from "firebase/firestore";
+import { useState, useRef, useEffect } from "react";
+import { collection, query, where, onSnapshot, addDoc, updateDoc, deleteDoc, doc, setDoc, getDoc, getDocs, writeBatch, deleteField, serverTimestamp } from "firebase/firestore";
 import Papa from "papaparse";
 import * as XLSX from "xlsx";
 import { Plus, Trash2, Pencil, X, Mic, Upload, Loader2, AlertTriangle, Check, Clock, Camera } from "lucide-react";
 import { db } from "../firebase";
 import { createStudent, updateStudent, deleteStudent, approveStudent, splitStudent, PRIVATE_FIELDS } from "../data";
 import { C, PERIODS, GRAUS, tipoFromGrau, fmtDate, grauEdicaoLiberada, seteDiasAPartirDeHoje, calcularIdade, ehMenorDeIdade, compressPhoto } from "../theme";
-import { Select, Modal } from "../ui";
+import { Select, Modal, BlocoResponsavel, validarResponsavel } from "../ui";
 
 function normalize(str) {
   return (str || "")
@@ -538,7 +538,7 @@ function SimpleList({ items, collectionName, onAdd, placeholder, allowEdit }) {
   );
 }
 
-const EMPTY_FORM = { name: "", cpf: "", dataNascimento: "", unitId: "", periodo: "", grau: "", responsavelNome: "" };
+const EMPTY_FORM = { name: "", cpf: "", dataNascimento: "", unitId: "", periodo: "", grau: "", responsavelNome: "", responsavelDocTipo: "", responsavelDocNumero: "" };
 
 function PeopleList({ units, students }) {
   const [form, setForm] = useState(EMPTY_FORM);
@@ -547,7 +547,38 @@ function PeopleList({ units, students }) {
   const [importOpen, setImportOpen] = useState(false);
   const [formError, setFormError] = useState("");
   const [autorizacaoFoto, setAutorizacaoFoto] = useState(null);
+  const [respDocFoto, setRespDocFoto] = useState(null);
   const [comprimindo, setComprimindo] = useState(false);
+  const [certFoto, setCertFoto] = useState(null);
+  const [historico, setHistorico] = useState([]);
+
+  const editingStudent = editingId ? students.find((x) => x.id === editingId) : null;
+  const grauMudou = !!editingStudent && (form.grau || "") !== (editingStudent.grau || "");
+
+  // histórico de mudanças de grau (com foto do certificado, quando houver)
+  useEffect(() => {
+    if (!editingId) {
+      setHistorico([]);
+      return;
+    }
+    return onSnapshot(
+      query(collection(db, "grauHistorico"), where("studentId", "==", editingId)),
+      (snap) => setHistorico(snap.docs.map((d) => ({ id: d.id, ...d.data() })).sort((a, b) => (b.em?.seconds || 0) - (a.em?.seconds || 0))),
+      (err) => console.error("Falha ao ler histórico de grau", err)
+    );
+  }, [editingId]);
+
+  async function handleCert(e) {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setComprimindo(true);
+    try {
+      setCertFoto(await compressPhoto(file, 900, 0.7));
+    } catch (err) {
+      setFormError("Não consegui processar a foto. Tente de novo.");
+    }
+    setComprimindo(false);
+  }
 
   const isProfessor = tipoFromGrau(form.grau) === "professor";
   const menorDeIdade = ehMenorDeIdade(form.dataNascimento);
@@ -574,6 +605,8 @@ function PeopleList({ units, students }) {
     setEditingId(null);
     setFormError("");
     setAutorizacaoFoto(null);
+    setRespDocFoto(null);
+    setCertFoto(null);
   }
 
   async function handleSubmit(e) {
@@ -594,7 +627,7 @@ function PeopleList({ units, students }) {
       setFormError(`Para aluno, falta preencher: ${faltando.join(", ")}.`);
       return;
     }
-    if (menorDeIdade && (!form.responsavelNome.trim() || !autorizacaoFoto)) {
+    if (menorDeIdade && validarResponsavel(form, respDocFoto, autorizacaoFoto)) {
       setFormError("Para menor de idade, preencha o nome do responsável e a foto da autorização assinada.");
       return;
     }
@@ -612,10 +645,34 @@ function PeopleList({ units, students }) {
     };
     if (menorDeIdade) {
       payload.responsavelNome = form.responsavelNome.trim();
+      payload.responsavelDocTipo = form.responsavelDocTipo;
+      payload.responsavelDocNumero = form.responsavelDocNumero.trim();
+      payload.responsavelDocFoto = respDocFoto;
       payload.autorizacaoResponsavelFoto = autorizacaoFoto;
     }
     if (editingId) {
       await updateStudent(editingId, payload);
+      if (grauMudou) {
+        const registro = {
+          studentId: editingId,
+          de: editingStudent.grau || "",
+          para: form.grau || "",
+          em: serverTimestamp(),
+        };
+        if (certFoto) registro.fotoUrl = certFoto;
+        await addDoc(collection(db, "grauHistorico"), registro);
+        // quem já tem login ganha/perde acesso de professor junto com o grau
+        if (editingStudent.uid) {
+          const roleRef = doc(db, "roles", editingStudent.uid);
+          if (payload.tipo === "professor") {
+            const atual = await getDoc(roleRef);
+            if (!atual.exists()) await setDoc(roleRef, { role: "professor", studentId: editingId, grantedAt: serverTimestamp() });
+          } else {
+            const atual = await getDoc(roleRef);
+            if (atual.exists() && atual.data().role === "professor") await deleteDoc(roleRef);
+          }
+        }
+      }
     } else {
       // cadastro feito pela própria equipe já entra aprovado — a aprovação
       // é pra filtrar quem se autocadastra, não quem a equipe já digitou.
@@ -640,8 +697,11 @@ function PeopleList({ units, students }) {
       periodo: s.periodo || "",
       grau: s.grau || "",
       responsavelNome: s.responsavelNome || "",
+      responsavelDocTipo: s.responsavelDocTipo || "",
+      responsavelDocNumero: s.responsavelDocNumero || "",
     });
     setAutorizacaoFoto(s.autorizacaoResponsavelFoto || null);
+    setRespDocFoto(s.responsavelDocFoto || null);
     setEditingId(s.id);
     setFormError("");
   }
@@ -705,30 +765,55 @@ function PeopleList({ units, students }) {
         <div style={{ color: C.textFaint }} className="text-xs -mt-1">
           {form.grau
             ? `Grau "${form.grau}" → cadastro como ${isProfessor ? "Professor" : "Aluno"}.`
-            : "Sem grau selecionado → cadastro como Aluno. Grau azul claro pra cima vira Professor automaticamente."}
+            : "Sem grau selecionado → cadastro como Aluno. Grau azul escuro pra cima vira Professor automaticamente."}
         </div>
 
-        {menorDeIdade && (
-          <div style={{ background: C.bgRaised, borderColor: C.brass }} className="border rounded-md p-3 flex flex-col gap-2">
-            <div style={{ color: C.brass }} className="text-xs font-semibold">
-              Menor de 18 anos ({calcularIdade(form.dataNascimento)} anos) — precisa da autorização do responsável
+        {grauMudou && (
+          <div style={{ background: C.bgRaised, borderColor: C.line }} className="border rounded-md p-3 flex flex-col gap-2">
+            <div style={{ color: C.textDim }} className="text-xs">
+              Troca de grau: {editingStudent.grau || "sem grau"} → {form.grau || "sem grau"}. Se quiser, anexe a foto do certificado (opcional).
             </div>
-            <input
-              value={form.responsavelNome}
-              onChange={(e) => setField("responsavelNome", e.target.value)}
-              placeholder="Nome do responsável"
-              style={{ background: C.bgPanel, borderColor: C.line, color: C.text }}
-              className="border rounded-md px-3 py-2 text-sm outline-none"
-            />
-            <label
-              style={{ background: C.bgPanel, borderColor: C.line, color: C.textDim }}
-              className="border rounded-md px-3 py-3 text-sm flex items-center justify-center gap-2 cursor-pointer"
-            >
-              {comprimindo ? <Loader2 size={16} className="animate-spin" /> : <Camera size={16} />}
-              {comprimindo ? "Processando..." : autorizacaoFoto ? "Trocar foto do documento" : "Foto da autorização assinada"}
-              <input type="file" accept="image/*" onChange={handleFoto} className="hidden" disabled={comprimindo} />
+            <label style={{ background: C.bgPanel, borderColor: C.line, color: C.textDim }} className="border rounded-md px-3 py-2 text-sm cursor-pointer text-center">
+              {comprimindo ? "Processando..." : certFoto ? "Trocar foto do certificado" : "Foto do certificado (opcional)"}
+              <input type="file" accept="image/*" onChange={handleCert} className="hidden" />
             </label>
-            {autorizacaoFoto && <img src={autorizacaoFoto} alt="Autorização do responsável" className="rounded-md w-full max-h-48 object-cover" />}
+            {certFoto && <img src={certFoto} alt="Certificado" className="rounded-md w-full max-h-48 object-cover" />}
+          </div>
+        )}
+
+        {editingId && historico.length > 0 && (
+          <div style={{ background: C.bgRaised, borderColor: C.line }} className="border rounded-md p-3 flex flex-col gap-2">
+            <div style={{ color: C.textFaint }} className="text-xs font-medium">
+              Histórico de graus
+            </div>
+            {historico.map((h) => (
+              <div key={h.id} style={{ color: C.textDim }} className="text-xs flex items-center gap-2">
+                {h.fotoUrl && <img src={h.fotoUrl} alt="Certificado" className="w-10 h-10 rounded object-cover shrink-0" />}
+                <span>
+                  {h.em?.toDate ? fmtDate(h.em.toDate().toISOString().slice(0, 10)) : "—"} · {h.de || "sem grau"} → {h.para || "sem grau"}
+                </span>
+              </div>
+            ))}
+          </div>
+        )}
+
+        {menorDeIdade && (
+          <BlocoResponsavel
+            form={form}
+            setField={setField}
+            dataNascimento={form.dataNascimento}
+            autorizacaoFoto={autorizacaoFoto}
+            setAutorizacaoFoto={setAutorizacaoFoto}
+            docFoto={respDocFoto}
+            setDocFoto={setRespDocFoto}
+          />
+        )}
+        {editingStudent?.docFoto && (
+          <div style={{ background: C.bgRaised, borderColor: C.line }} className="border rounded-md p-3 flex flex-col gap-2">
+            <div style={{ color: C.textFaint }} className="text-xs font-medium">
+              Foto da pessoa segurando o documento
+            </div>
+            <img src={editingStudent.docFoto} alt="Pessoa segurando o documento" className="rounded-md w-full max-h-48 object-cover" />
           </div>
         )}
 
@@ -792,7 +877,7 @@ function PeopleList({ units, students }) {
               {s.responsavelNome && (
                 <div style={{ color: C.brass }} className="text-xs truncate">
                   Responsável: {s.responsavelNome}
-                  {s.autorizacaoResponsavelFoto ? " · foto anexada" : " · sem foto"}
+                  {s.responsavelDocFoto ? " · documento do responsável anexado" : " · sem documento do responsável"}
                 </div>
               )}
               <div style={{ color: s.termosAceitos ? C.oliveBright : C.textFaint }} className="text-xs truncate">
@@ -1043,7 +1128,7 @@ function ImportModal({ units, onClose }) {
         </div>
         <div style={{ color: C.textDim }} className="text-xs leading-relaxed">
           Envie um arquivo .csv ou .xlsx com as colunas <strong>Nome, CPF, DataNascimento, Unidade, Periodo, Grau</strong>{" "}
-          (data no formato AAAA-MM-DD). O grau define automaticamente se a pessoa é Aluno ou Professor: azul claro pra
+          (data no formato AAAA-MM-DD). O grau define automaticamente se a pessoa é Aluno ou Professor: azul escuro pra
           cima vira Professor (e nesse caso Unidade/Periodo podem ficar em branco); abaixo disso, ou sem grau, é Aluno.
           Menores de 18 anos não entram pela planilha — precisam de cadastro manual com a foto da autorização do
           responsável.

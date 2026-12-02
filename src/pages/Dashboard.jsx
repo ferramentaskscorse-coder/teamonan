@@ -1,5 +1,5 @@
 import { useState, useMemo } from "react";
-import { C, GRAUS, fmtDate } from "../theme";
+import { C, GRAUS, fmtDate, todayISO } from "../theme";
 import { Select, EmptyState, StatCard, SectionTitle, TaxaBar } from "../ui";
 
 const MESES = ["Jan", "Fev", "Mar", "Abr", "Mai", "Jun", "Jul", "Ago", "Set", "Out", "Nov", "Dez"];
@@ -73,7 +73,13 @@ export default function Dashboard({ units, students, classes, attendance }) {
       const aulasU = scopeClasses.filter((c) => c.unitId === u.id);
       const idsU = new Set(aulasU.map((c) => c.id));
       const presU = scopeAttendance.filter((a) => idsU.has(a.classId));
+      // frequência = presenças de alunos / (aulas × alunos da unidade), igual à tabela por aluno
+      const alunosU = alunos.filter((a) => a.unitId === u.id && (a.status || "aprovado") === "aprovado");
+      const presAlunosU = presU.filter((a) => alunosU.some((x) => x.id === a.studentId)).length;
+      const possiveis = aulasU.length * alunosU.length;
       return {
+        alunos: alunosU.length,
+        taxa: possiveis ? Math.round((presAlunosU / possiveis) * 100) : null,
         id: u.id,
         name: u.name,
         aulas: aulasU.length,
@@ -81,7 +87,7 @@ export default function Dashboard({ units, students, classes, attendance }) {
         media: aulasU.length ? (presU.length / aulasU.length).toFixed(1) : "0",
       };
     });
-  }, [unitsInScope, scopeClasses, scopeAttendance]);
+  }, [unitsInScope, scopeClasses, scopeAttendance, alunos]);
 
   const studentsInScope = studentId ? alunos.filter((s) => s.id === studentId) : alunos.filter((s) => !unitId || s.unitId === unitId);
   const porAluno = useMemo(() => {
@@ -185,6 +191,45 @@ export default function Dashboard({ units, students, classes, attendance }) {
 
   const noAulasYet = classes.length === 0;
 
+  // ---- Hoje ----
+  const hoje = todayISO();
+  const hojeResumo = useMemo(() => {
+    const aulasHoje = classes.filter((c) => c.date === hoje && (!unitId || c.unitId === unitId));
+    const ids = new Set(aulasHoje.map((c) => c.id));
+    const presHoje = attendance.filter((a) => ids.has(a.classId));
+    const porUnid = units
+      .filter((u) => !unitId || u.id === unitId)
+      .map((u) => {
+        const aulasU = aulasHoje.filter((c) => c.unitId === u.id);
+        const idsU = new Set(aulasU.map((c) => c.id));
+        return { id: u.id, name: u.name, aulas: aulasU.length, presencas: presHoje.filter((a) => idsU.has(a.classId)).length };
+      })
+      .filter((u) => u.aulas > 0);
+    return { aulas: aulasHoje.length, presencas: presHoje.length, porUnid };
+  }, [classes, attendance, units, unitId, hoje]);
+
+  // ---- Alunos sem aparecer há mais de 15 dias ----
+  const DIAS_AUSENTE = 15;
+  const ausentes = useMemo(() => {
+    const corte = new Date();
+    corte.setDate(corte.getDate() - DIAS_AUSENTE);
+    const corteISO = `${corte.getFullYear()}-${String(corte.getMonth() + 1).padStart(2, "0")}-${String(corte.getDate()).padStart(2, "0")}`;
+    const classById = new Map(classes.map((c) => [c.id, c]));
+    const ultima = {};
+    for (const a of attendance) {
+      const c = classById.get(a.classId);
+      if (!c) continue;
+      if (!ultima[a.studentId] || c.date > ultima[a.studentId]) ultima[a.studentId] = c.date;
+    }
+    // só conta unidades que tiveram aula recentemente (senão todo mundo aparece como ausente)
+    const unidadesAtivas = new Set(classes.filter((c) => c.date >= corteISO).map((c) => c.unitId));
+    return alunos
+      .filter((s) => (s.status || "aprovado") === "aprovado" && (!unitId || s.unitId === unitId) && unidadesAtivas.has(s.unitId))
+      .map((s) => ({ id: s.id, name: s.name, unitName: units.find((u) => u.id === s.unitId)?.name || "—", ultima: ultima[s.id] || null }))
+      .filter((s) => !s.ultima || s.ultima < corteISO)
+      .sort((a, b) => (a.ultima || "") < (b.ultima || "") ? -1 : 1);
+  }, [alunos, classes, attendance, units, unitId]);
+
   return (
     <div className="flex flex-col gap-6 max-w-4xl">
       <div style={{ background: C.bgPanel, borderColor: C.line }} className="border rounded-md p-4 grid grid-cols-2 sm:grid-cols-4 gap-3">
@@ -217,6 +262,28 @@ export default function Dashboard({ units, students, classes, attendance }) {
         <EmptyState text="Ainda não há aulas registradas. Os números de presença aparecem aqui assim que a primeira aula for marcada." />
       ) : (
         <>
+          <div>
+            <SectionTitle>Hoje — {fmtDate(hoje)}</SectionTitle>
+            <div style={{ background: C.bgPanel, borderColor: C.line }} className="border rounded-md px-4 py-3 text-sm">
+              {hojeResumo.aulas === 0 ? (
+                <span style={{ color: C.textFaint }}>Nenhuma aula registrada hoje ainda.</span>
+              ) : (
+                <>
+                  <div style={{ color: C.text }} className="font-semibold">
+                    {hojeResumo.aulas} aula(s) · {hojeResumo.presencas} presença(s)
+                  </div>
+                  <div style={{ color: C.textDim }} className="mt-1.5 flex flex-col gap-0.5">
+                    {hojeResumo.porUnid.map((u) => (
+                      <div key={u.id}>
+                        {u.name}: {u.aulas} aula(s), {u.presencas} presença(s)
+                      </div>
+                    ))}
+                  </div>
+                </>
+              )}
+            </div>
+          </div>
+
           <div className="grid grid-cols-3 gap-3">
             <StatCard label="Total de aulas" value={totalAulas} />
             <StatCard label="Total de presenças" value={totalPresencas} />
@@ -296,12 +363,22 @@ export default function Dashboard({ units, students, classes, attendance }) {
                       <th className="font-medium px-4 py-2 text-right">Aulas</th>
                       <th className="font-medium px-4 py-2 text-right">Presenças</th>
                       <th className="font-medium px-4 py-2 text-right">Média/aula</th>
+                      <th className="font-medium px-4 py-2 text-right">Frequência</th>
                     </tr>
                   </thead>
                   <tbody>
                     {porUnidade.map((u) => (
-                      <tr key={u.id} style={{ borderColor: C.lineSoft }} className="border-b last:border-0">
-                        <td style={{ color: C.text }} className="px-4 py-2.5">
+                      <tr
+                        key={u.id}
+                        onClick={() => {
+                          setUnitId(u.id);
+                          setStudentId("");
+                          window.scrollTo({ top: 0, behavior: "smooth" });
+                        }}
+                        style={{ borderColor: C.lineSoft, cursor: "pointer" }}
+                        className="border-b last:border-0 hover:opacity-80"
+                      >
+                        <td style={{ color: C.text }} className="px-4 py-2.5 underline underline-offset-2 decoration-dotted">
                           {u.name}
                         </td>
                         <td style={{ color: C.textDim }} className="px-4 py-2.5 text-right">
@@ -313,10 +390,49 @@ export default function Dashboard({ units, students, classes, attendance }) {
                         <td style={{ color: C.brass }} className="px-4 py-2.5 text-right font-semibold">
                           {u.media}
                         </td>
+                        <td style={{ color: C.text }} className="px-4 py-2.5 text-right font-semibold">
+                          {u.taxa === null ? "—" : `${u.taxa}%`}
+                        </td>
                       </tr>
                     ))}
                   </tbody>
                 </table>
+              </div>
+              {!unitId && (
+                <div style={{ color: C.textFaint }} className="text-xs mt-1.5">
+                  Toque em uma unidade para ver só ela.
+                </div>
+              )}
+            </div>
+          )}
+
+          {!studentId && (
+            <div>
+              <SectionTitle>Sem aparecer há mais de {DIAS_AUSENTE} dias</SectionTitle>
+              <div style={{ background: C.bgPanel, borderColor: C.line }} className="border rounded-md overflow-hidden">
+                {ausentes.length === 0 ? (
+                  <div style={{ color: C.textFaint }} className="text-sm px-4 py-5 text-center">
+                    Ninguém sumido nesse recorte.
+                  </div>
+                ) : (
+                  <table className="w-full text-sm">
+                    <tbody>
+                      {ausentes.map((s) => (
+                        <tr key={s.id} style={{ borderColor: C.lineSoft }} className="border-b last:border-0">
+                          <td style={{ color: C.text }} className="px-4 py-2">
+                            {s.name}
+                            <div style={{ color: C.textFaint }} className="text-xs">
+                              {s.unitName}
+                            </div>
+                          </td>
+                          <td style={{ color: C.textDim }} className="px-4 py-2 text-right text-xs">
+                            {s.ultima ? `última: ${fmtDate(s.ultima)}` : "nunca veio"}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                )}
               </div>
             </div>
           )}

@@ -4,7 +4,7 @@ import { Camera, Check, LogOut, Pencil, AlertTriangle, Loader2, Users, Clock, X 
 import { db, auth, logoutAny, setCpfIndex, getMyRole } from "../firebase";
 import { createStudent, deleteStudent, approveStudent } from "../data";
 import { C, PERIODS, GRAUS, tipoFromGrau, fmtDate, todayISO, grauEdicaoLiberada, calcularIdade, ehMenorDeIdade, compressPhoto } from "../theme";
-import { Select, FieldLabel, Modal, TermoAceite } from "../ui";
+import { Select, FieldLabel, Modal, TermoAceite, FotoCampo, BlocoResponsavel, validarResponsavel } from "../ui";
 import logo from "../assets/logo.jpg";
 
 export default function AlunoHome({ onBack }) {
@@ -124,6 +124,7 @@ function CompleteCadastro({ units, onLogout }) {
   const [periodo, setPeriodo] = useState("");
   const [grau, setGrau] = useState("");
   const [aceite, setAceite] = useState(false);
+  const [docFoto, setDocFoto] = useState(null);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const isProfessor = tipoFromGrau(grau) === "professor";
@@ -150,6 +151,10 @@ function CompleteCadastro({ units, onLogout }) {
       setError("Para aluno, unidade e período são obrigatórios.");
       return;
     }
+    if (!docFoto) {
+      setError("Anexe uma foto sua segurando um documento com foto (RG ou CNH).");
+      return;
+    }
     if (!aceite) {
       setError("Você precisa aceitar o termo para continuar.");
       return;
@@ -171,6 +176,7 @@ function CompleteCadastro({ units, onLogout }) {
         periodo: periodo || "",
         grau: grau || "",
         status: "pendente",
+        docFoto,
         termosAceitos: true,
         termosAceitosEm: serverTimestamp(),
       });
@@ -222,8 +228,9 @@ function CompleteCadastro({ units, onLogout }) {
 
         {menorDeIdade ? (
           <div style={{ background: C.redDim, color: C.text }} className="rounded-md p-3 text-sm leading-relaxed">
-            Como você é menor de 18 anos, seu cadastro precisa ser feito por um professor ou pela equipe, com a
-            autorização assinada do seu responsável. Fale com eles pessoalmente — eles fazem seu cadastro completo.
+            Como você é menor de 18 anos, seu cadastro precisa ser feito por um professor ou pela equipe. Leve seu
+            responsável: ele informa o <b>nome completo</b> e o <b>documento (CPF ou CNH)</b> e tira uma <b>foto dele
+            segurando o documento</b>. Fale com eles pessoalmente.
           </div>
         ) : (
           <>
@@ -249,6 +256,7 @@ function CompleteCadastro({ units, onLogout }) {
           />
         </div>
 
+        <FotoCampo value={docFoto} onChange={setDocFoto} label="Foto sua segurando o documento" trocarLabel="Trocar foto" hint="Tire uma foto sua segurando um documento com foto (RG ou CNH), com o rosto e o documento bem visíveis." />
         <TermoAceite checked={aceite} onChange={setAceite} />
 
         {error && (
@@ -439,12 +447,13 @@ function AprovacoesCard({ students, units }) {
 // É o único jeito de cadastrar um menor de 18 anos, porque ele não pode se
 // autocadastrar — precisa da autorização assinada do responsável, com foto.
 // ---------------------------------------------------------------------------
-const EMPTY_CADASTRO_FORM = { name: "", cpf: "", dataNascimento: "", unitId: "", periodo: "", grau: "", responsavelNome: "" };
+const EMPTY_CADASTRO_FORM = { name: "", cpf: "", dataNascimento: "", unitId: "", periodo: "", grau: "", responsavelNome: "", responsavelDocTipo: "", responsavelDocNumero: "" };
 
 function CadastrarAlunoCard({ units }) {
   const [aberto, setAberto] = useState(false);
   const [form, setForm] = useState(EMPTY_CADASTRO_FORM);
   const [autorizacaoFoto, setAutorizacaoFoto] = useState(null);
+  const [respDocFoto, setRespDocFoto] = useState(null);
   const [comprimindo, setComprimindo] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -461,6 +470,7 @@ function CadastrarAlunoCard({ units }) {
   function resetForm() {
     setForm(EMPTY_CADASTRO_FORM);
     setAutorizacaoFoto(null);
+    setRespDocFoto(null);
     setError("");
   }
 
@@ -493,9 +503,12 @@ function CadastrarAlunoCard({ units }) {
       setError("Para aluno, unidade e período são obrigatórios.");
       return;
     }
-    if (menorDeIdade && (!form.responsavelNome.trim() || !autorizacaoFoto)) {
-      setError("Para menor de idade, preencha o nome do responsável e a foto da autorização assinada.");
-      return;
+    if (menorDeIdade) {
+      const msg = validarResponsavel(form, respDocFoto, autorizacaoFoto);
+      if (msg) {
+        setError(msg);
+        return;
+      }
     }
 
     setBusy(true);
@@ -512,6 +525,9 @@ function CadastrarAlunoCard({ units }) {
       };
       if (menorDeIdade) {
         payload.responsavelNome = form.responsavelNome.trim();
+        payload.responsavelDocTipo = form.responsavelDocTipo;
+        payload.responsavelDocNumero = form.responsavelDocNumero.trim();
+        payload.responsavelDocFoto = respDocFoto;
         payload.autorizacaoResponsavelFoto = autorizacaoFoto;
       }
       const newId = await createStudent(payload);
@@ -589,27 +605,15 @@ function CadastrarAlunoCard({ units }) {
       </div>
 
       {menorDeIdade && (
-        <div style={{ background: C.bgRaised, borderColor: C.brass }} className="border rounded-md p-3 flex flex-col gap-2">
-          <div style={{ color: C.brass }} className="text-xs font-semibold">
-            Menor de 18 anos — precisa da autorização do responsável
-          </div>
-          <input
-            value={form.responsavelNome}
-            onChange={(e) => setField("responsavelNome", e.target.value)}
-            placeholder="Nome do responsável"
-            style={{ background: C.bgPanel, borderColor: C.line, color: C.text }}
-            className="border rounded-md px-3 py-2 text-sm outline-none"
-          />
-          <label
-            style={{ background: C.bgPanel, borderColor: C.line, color: C.textDim }}
-            className="border rounded-md px-3 py-3 text-sm flex items-center justify-center gap-2 cursor-pointer"
-          >
-            {comprimindo ? <Loader2 size={16} className="animate-spin" /> : <Camera size={16} />}
-            {comprimindo ? "Processando..." : autorizacaoFoto ? "Trocar foto do documento" : "Foto da autorização assinada"}
-            <input type="file" accept="image/*" onChange={handleFoto} className="hidden" disabled={comprimindo} />
-          </label>
-          {autorizacaoFoto && <img src={autorizacaoFoto} alt="Autorização do responsável" className="rounded-md w-full max-h-48 object-cover" />}
-        </div>
+        <BlocoResponsavel
+          form={form}
+          setField={setField}
+          dataNascimento={form.dataNascimento}
+          autorizacaoFoto={autorizacaoFoto}
+          setAutorizacaoFoto={setAutorizacaoFoto}
+          docFoto={respDocFoto}
+          setDocFoto={setRespDocFoto}
+        />
       )}
 
       {error && (

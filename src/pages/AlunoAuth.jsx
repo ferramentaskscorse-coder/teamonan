@@ -4,7 +4,7 @@ import { updateEmail } from "firebase/auth";
 import { signUpAluno, loginAluno, setCpfIndex, requestPasswordReset, cpfToEmail, getCpfIndexEntry, claimExistingStudent, db } from "../firebase";
 import { createStudent } from "../data";
 import { C, PERIODS, GRAUS, tipoFromGrau, ehMenorDeIdade } from "../theme";
-import { Select, FieldLabel, TermoAceite } from "../ui";
+import { Select, FieldLabel, TermoAceite, FotoCampo } from "../ui";
 import logo from "../assets/logo.jpg";
 
 function normalizeCpf(cpf) {
@@ -80,6 +80,8 @@ export default function AlunoAuth({ onBack }) {
   const [claimConfirmSenha, setClaimConfirmSenha] = useState("");
   const [claimEmail, setClaimEmail] = useState("");
   const [claimAceite, setClaimAceite] = useState(false);
+  const [claimDocFoto, setClaimDocFoto] = useState(null);
+  const claimMenor = ehMenorDeIdade(claimDataNascimento);
 
   async function handleClaim(e) {
     e.preventDefault();
@@ -93,6 +95,10 @@ export default function AlunoAuth({ onBack }) {
     // (com foto) já foi coletada na hora desse cadastro. Por isso não
     // bloqueia por idade aqui, só no "Criar cadastro" (onde ninguém colheu
     // autorização nenhuma).
+    if (!claimMenor && !claimDocFoto) {
+      setError("Anexe uma foto sua segurando um documento com foto (RG ou CNH).");
+      return;
+    }
     if (claimSenha.length < 6) {
       setError("A senha precisa ter pelo menos 6 caracteres.");
       return;
@@ -107,7 +113,7 @@ export default function AlunoAuth({ onBack }) {
     }
     setBusy(true);
     try {
-      await claimExistingStudent(claimStudentId, claimCpf, claimSenha, claimEmail.trim() || null, claimDataNascimento);
+      await claimExistingStudent(claimStudentId, claimCpf, claimSenha, claimEmail.trim() || null, claimDataNascimento, claimMenor ? null : claimDocFoto);
     } catch (err) {
       if (err.code === "auth/email-already-in-use") {
         setError('Esse CPF já tem uma senha criada. Use a opção "Entrar".');
@@ -161,6 +167,7 @@ export default function AlunoAuth({ onBack }) {
   const [periodo, setPeriodo] = useState("");
   const [recoveryEmail, setRecoveryEmail] = useState("");
   const [signupAceite, setSignupAceite] = useState(false);
+  const [docFoto, setDocFoto] = useState(null);
   const isProfessor = tipoFromGrau(grau) === "professor";
   const menorDeIdade = ehMenorDeIdade(dataNascimento);
 
@@ -186,6 +193,10 @@ export default function AlunoAuth({ onBack }) {
     }
     if (senha !== confirmSenha) {
       setError("As senhas não conferem.");
+      return;
+    }
+    if (!docFoto) {
+      setError("Anexe uma foto sua segurando um documento com foto (RG ou CNH).");
       return;
     }
     if (!signupAceite) {
@@ -239,6 +250,7 @@ export default function AlunoAuth({ onBack }) {
         grau: grau || "",
         uid,
         status: "pendente",
+        docFoto,
         termosAceitos: true,
         termosAceitosEm: serverTimestamp(),
       });
@@ -416,6 +428,14 @@ export default function AlunoAuth({ onBack }) {
                 className="border rounded-md px-3 py-2 text-sm outline-none w-full"
               />
             </div>
+            {claimDataNascimento && !claimMenor && (
+              <FotoCampo value={claimDocFoto} onChange={setClaimDocFoto} label="Foto sua segurando o documento" trocarLabel="Trocar foto" hint="Tire uma foto sua segurando um documento com foto (RG ou CNH), com o rosto e o documento bem visíveis." />
+            )}
+            {claimMenor && (
+              <div style={{ color: C.textFaint }} className="text-xs leading-relaxed">
+                Os documentos do seu responsável já foram registrados pela equipe no seu cadastro.
+              </div>
+            )}
             <TermoAceite checked={claimAceite} onChange={setClaimAceite} />
             {error && (
               <div style={{ color: C.red }} className="text-xs">
@@ -467,8 +487,9 @@ export default function AlunoAuth({ onBack }) {
 
             {menorDeIdade ? (
               <div style={{ background: C.redDim, color: C.text }} className="rounded-md p-3 text-sm leading-relaxed">
-                Como você é menor de 18 anos, seu cadastro precisa ser feito por um professor ou pela equipe, com a
-                autorização assinada do seu responsável. Fale com eles pessoalmente — eles fazem seu cadastro completo.
+                Como você é menor de 18 anos, seu cadastro precisa ser feito por um professor ou pela equipe. Leve seu
+                responsável: ele informa o <b>nome completo</b> e o <b>documento (CPF ou CNH)</b> e tira uma <b>foto dele
+                segurando o documento</b>. Fale com eles pessoalmente.
               </div>
             ) : (
               <>
@@ -524,6 +545,7 @@ export default function AlunoAuth({ onBack }) {
                     className="border rounded-md px-3 py-2 text-sm outline-none w-full"
                   />
                 </div>
+                <FotoCampo value={docFoto} onChange={setDocFoto} label="Foto sua segurando o documento" trocarLabel="Trocar foto" hint="Tire uma foto sua segurando um documento com foto (RG ou CNH), com o rosto e o documento bem visíveis." />
                 <TermoAceite checked={signupAceite} onChange={setSignupAceite} />
                 {error && (
                   <div style={{ color: C.red }} className="text-xs">
@@ -538,9 +560,11 @@ export default function AlunoAuth({ onBack }) {
           </form>
         )}
 
-        <button onClick={onBack} style={{ color: C.textFaint }} className="text-xs text-center underline underline-offset-2">
-          Voltar
-        </button>
+        {onBack && (
+          <button onClick={onBack} style={{ color: C.textFaint }} className="text-xs text-center underline underline-offset-2">
+            Voltar
+          </button>
+        )}
       </div>
     </div>
   );

@@ -104,7 +104,7 @@ export async function loginAluno(cpf, senha) {
 // "Concluir cadastro" — para quem já tem um registro em students (feito
 // manualmente pela equipe) mas nunca criou login. Cria a conta, vincula o
 // uid ao cadastro já existente (em vez de criar um novo) e atualiza o índice.
-export async function claimExistingStudent(studentId, cpf, senha, recoveryEmail, dataNascimento) {
+export async function claimExistingStudent(studentId, cpf, senha, recoveryEmail, dataNascimento, docFoto) {
   const cred = await signUpAluno(cpf, senha);
   const uid = cred.user.uid;
   let authEmail = cpfToEmail(cpf);
@@ -121,7 +121,7 @@ export async function claimExistingStudent(studentId, cpf, senha, recoveryEmail,
     batch.update(doc(db, "students", studentId), { uid });
     batch.set(
       doc(db, "studentsPrivate", studentId),
-      { uid, dataNascimento: dataNascimento || "", termosAceitos: true, termosAceitosEm: serverTimestamp() },
+      { uid, dataNascimento: dataNascimento || "", termosAceitos: true, termosAceitosEm: serverTimestamp(), ...(docFoto ? { docFoto } : {}) },
       { merge: true }
     );
     await batch.commit();

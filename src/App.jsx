@@ -2,57 +2,48 @@ import { useState, useEffect } from "react";
 import { onAuthStateChanged } from "firebase/auth";
 import { auth, logoutAny } from "./firebase";
 import { C } from "./theme";
-import ModeSelect from "./pages/ModeSelect";
 import AlunoAuth from "./pages/AlunoAuth";
 import AlunoHome from "./pages/AlunoHome";
 import AdminApp from "./AdminApp";
 
+// Endereços:
+//   teamonan.com.br        -> alunos e professores (a tela inicial não mostra o acesso da administração)
+//   teamonan.com.br/admin  -> administração (login com e-mail e senha)
+// Atenção: esconder o endereço NÃO é a proteção. Quem protege os dados são o login
+// de administrador e as regras do Firestore.
+const isAdminPath = () => window.location.pathname.replace(/\/+$/, "") === "/admin";
+
 export default function App() {
-  // "mode" decide qual fluxo mostrar: null (escolha inicial), "admin" ou "aluno".
-  // Persistido na aba (sessionStorage) — F5 mantém o modo escolhido.
-  const [mode, setMode] = useState(() => sessionStorage.getItem("onan-mode") || null);
+  const admin = isAdminPath();
   const [alunoUser, setAlunoUser] = useState(undefined); // undefined = ainda não sabemos
 
   useEffect(() => {
-    if (mode !== "aluno") return;
+    if (admin) return;
     const unsub = onAuthStateChanged(auth, (user) => {
-      // usuário anônimo (resquício do modo admin) não conta como aluno logado
+      // usuário anônimo (resquício antigo) não conta como aluno logado
       setAlunoUser(user && !user.isAnonymous ? user : null);
     });
     return unsub;
-  }, [mode]);
+  }, [admin]);
 
-  async function selectMode(m) {
+  async function goHome() {
     await logoutAny().catch(() => {});
-    sessionStorage.setItem("onan-mode", m);
-    setMode(m);
-    setAlunoUser(undefined);
+    window.location.assign("/");
   }
 
-  async function backToStart() {
-    await logoutAny().catch(() => {});
-    sessionStorage.removeItem("onan-mode");
-    setMode(null);
-    setAlunoUser(undefined);
+  if (admin) {
+    return <AdminApp onBack={goHome} />;
   }
 
-  if (mode === "admin") {
-    return <AdminApp onBack={backToStart} />;
+  if (alunoUser === undefined) {
+    return (
+      <div style={{ background: C.bg, color: C.textDim }} className="w-full min-h-screen flex items-center justify-center text-sm">
+        Carregando...
+      </div>
+    );
   }
-
-  if (mode === "aluno") {
-    if (alunoUser === undefined) {
-      return (
-        <div style={{ background: C.bg, color: C.textDim }} className="w-full min-h-screen flex items-center justify-center text-sm">
-          Carregando...
-        </div>
-      );
-    }
-    if (!alunoUser) {
-      return <AlunoAuth onBack={backToStart} />;
-    }
-    return <AlunoHome onBack={backToStart} />;
+  if (!alunoUser) {
+    return <AlunoAuth />;
   }
-
-  return <ModeSelect onSelect={selectMode} />;
+  return <AlunoHome onBack={() => logoutAny().catch(() => {})} />;
 }

@@ -8,7 +8,11 @@ export const PRIVATE_FIELDS = [
   "cpf",
   "dataNascimento",
   "responsavelNome",
+  "responsavelDocTipo",
+  "responsavelDocNumero",
+  "responsavelDocFoto",
   "autorizacaoResponsavelFoto",
+  "docFoto",
   "termosAceitos",
   "termosAceitosEm",
 ];
