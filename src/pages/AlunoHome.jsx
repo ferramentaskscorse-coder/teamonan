@@ -138,6 +138,14 @@ function CompleteCadastro({ units, onLogout }) {
   const email = auth.currentUser?.email || "";
   const cpf = email.endsWith("@teamonan.app") ? email.replace("@teamonan.app", "") : "";
 
+  const completo =
+    !!name.trim() &&
+    !!dataNascimento &&
+    (isProfessor || (!!unitId && !!periodo)) &&
+    !!docFoto &&
+    (!menorDeIdade || !validarResponsavel(respForm, respDocFoto, autorizacaoFoto)) &&
+    aceite;
+
   async function handleSubmit(e) {
     e.preventDefault();
     setError("");
@@ -288,7 +296,7 @@ function CompleteCadastro({ units, onLogout }) {
           </div>
         )}
 
-        <button type="submit" disabled={busy} style={{ background: C.red, color: C.text }} className="rounded-md py-2 text-sm font-semibold disabled:opacity-60">
+        <button type="submit" disabled={busy || !completo} style={{ background: C.red, color: C.text }} className="rounded-md py-2 text-sm font-semibold disabled:opacity-40 disabled:cursor-not-allowed">
           {busy ? "Salvando..." : "Salvar cadastro"}
         </button>
           </>

@@ -83,6 +83,9 @@ export default function AlunoAuth({ onBack }) {
   const [claimDocFoto, setClaimDocFoto] = useState(null);
   const claimMenor = ehMenorDeIdade(claimDataNascimento);
 
+  const claimCompleto =
+    !!claimDataNascimento && !!claimDocFoto && claimSenha.length >= 6 && claimSenha === claimConfirmSenha && claimAceite;
+
   async function handleClaim(e) {
     e.preventDefault();
     setError("");
@@ -173,6 +176,17 @@ export default function AlunoAuth({ onBack }) {
   const [autorizacaoFoto, setAutorizacaoFoto] = useState(null);
   const isProfessor = tipoFromGrau(grau) === "professor";
   const menorDeIdade = ehMenorDeIdade(dataNascimento);
+
+  const signupCompleto =
+    !!name.trim() &&
+    !!signupCpf.trim() &&
+    !!dataNascimento &&
+    (isProfessor || (!!unitId && !!periodo)) &&
+    senha.length >= 6 &&
+    senha === confirmSenha &&
+    !!docFoto &&
+    (!menorDeIdade || !validarResponsavel(respForm, respDocFoto, autorizacaoFoto)) &&
+    signupAceite;
 
   async function handleSignup(e) {
     e.preventDefault();
@@ -460,7 +474,7 @@ export default function AlunoAuth({ onBack }) {
                 {error}
               </div>
             )}
-            <button type="submit" disabled={busy} style={{ background: C.red, color: C.text }} className="rounded-md py-2 text-sm font-semibold disabled:opacity-60">
+            <button type="submit" disabled={busy || !claimCompleto} style={{ background: C.red, color: C.text }} className="rounded-md py-2 text-sm font-semibold disabled:opacity-40 disabled:cursor-not-allowed">
               Concluir cadastro
             </button>
             <button type="button" onClick={() => switchMode("login")} style={{ color: C.textFaint }} className="text-xs text-center underline underline-offset-2">
@@ -575,7 +589,7 @@ export default function AlunoAuth({ onBack }) {
                     {error}
                   </div>
                 )}
-                <button type="submit" disabled={busy} style={{ background: C.red, color: C.text }} className="rounded-md py-2 text-sm font-semibold disabled:opacity-60">
+                <button type="submit" disabled={busy || !signupCompleto} style={{ background: C.red, color: C.text }} className="rounded-md py-2 text-sm font-semibold disabled:opacity-40 disabled:cursor-not-allowed">
                   Criar cadastro
                 </button>
               </>
