@@ -106,6 +106,18 @@ service cloud.firestore {
       allow delete: if isStaff();
     }
 
+    // ---------- motivo de recusa de cadastro ----------
+    // Um documento por login (recusas/{uid}). A equipe grava ao recusar; a
+    // pessoa recusada lê e apaga ao mandar um cadastro novo.
+    match /recusas/{uid} {
+      allow read: if isSelf(uid) || isStaff();
+      allow create, update: if isStaff()
+        && request.resource.data.keys().hasOnly(['motivo', 'recusadoPorTipo', 'recusadoPorNome', 'recusadoPorUnidade', 'nomeCadastro', 'recusadoEm'])
+        && request.resource.data.motivo is string
+        && request.resource.data.motivo.size() <= 500;
+      allow delete: if isSelf(uid) || isStaff();
+    }
+
     // ---------- histórico de graus (com foto do certificado) ----------
     match /grauHistorico/{id} {
       allow read: if isStaff();
