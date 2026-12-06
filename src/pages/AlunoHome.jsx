@@ -6,6 +6,7 @@ import { createStudent, approveStudent, rejectStudent, mergeStudents } from "../
 import { C, PERIODS, GRAUS, tipoFromGrau, fmtDate, todayISO, grauEdicaoLiberada, calcularIdade, ehMenorDeIdade, compressPhoto } from "../theme";
 import { Select, FieldLabel, Modal, TermoAceite, FotoCampo, BlocoResponsavel, validarResponsavel, DocumentosConferencia, faltandoParaAprovar, RecusaModal } from "../ui";
 import { avisoFaltas, contarFaltas } from "../faltas";
+import { CadastroPresencialModal } from "../CadastroPresencial";
 import logo from "../assets/logo.jpg";
 
 export default function AlunoHome({ onBack }) {
@@ -548,194 +549,33 @@ function AprovacoesCard({ students, units, me }) {
 }
 
 // ---------------------------------------------------------------------------
-// CadastrarAlunoCard — só para professores: cadastrar alguém presencialmente.
-// É o único jeito de cadastrar um menor de 18 anos, porque ele não pode se
-// autocadastrar — precisa da autorização assinada do responsável, com foto.
+// CadastrarAlunoCard — só para professores: cadastrar alguém presencialmente,
+// com os mesmos campos e validações do autocadastro (janela compartilhada
+// com o admin, em src/CadastroPresencial.jsx).
 // ---------------------------------------------------------------------------
-const EMPTY_CADASTRO_FORM = { name: "", cpf: "", dataNascimento: "", unitId: "", periodo: "", grau: "", responsavelNome: "", responsavelDocTipo: "", responsavelDocNumero: "" };
-
 function CadastrarAlunoCard({ units }) {
   const [aberto, setAberto] = useState(false);
-  const [form, setForm] = useState(EMPTY_CADASTRO_FORM);
-  const [autorizacaoFoto, setAutorizacaoFoto] = useState(null);
-  const [respDocFoto, setRespDocFoto] = useState(null);
-  const [comprimindo, setComprimindo] = useState(false);
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState("");
   const [sucesso, setSucesso] = useState("");
-
-  const isProfessor = tipoFromGrau(form.grau) === "professor";
-  const menorDeIdade = ehMenorDeIdade(form.dataNascimento);
-
-  function setField(field, value) {
-    setForm((f) => ({ ...f, [field]: value }));
-    setError("");
-  }
-
-  function resetForm() {
-    setForm(EMPTY_CADASTRO_FORM);
-    setAutorizacaoFoto(null);
-    setRespDocFoto(null);
-    setError("");
-  }
-
-  async function handleFoto(e) {
-    const file = e.target.files?.[0];
-    if (!file) return;
-    setComprimindo(true);
-    try {
-      const dataUrl = await compressPhoto(file, 900, 0.7); // documento precisa ficar legível
-      setAutorizacaoFoto(dataUrl);
-    } catch (err) {
-      setError("Não consegui processar a foto. Tente de novo.");
-    }
-    setComprimindo(false);
-  }
-
-  async function handleSubmit(e) {
-    e.preventDefault();
-    setError("");
-    setSucesso("");
-    if (!form.name.trim()) {
-      setError("Preencha o nome.");
-      return;
-    }
-    if (!form.dataNascimento) {
-      setError("Preencha a data de nascimento.");
-      return;
-    }
-    if (!isProfessor && (!form.unitId || !form.periodo)) {
-      setError("Para aluno, unidade e período são obrigatórios.");
-      return;
-    }
-    if (menorDeIdade) {
-      const msg = validarResponsavel(form, respDocFoto, autorizacaoFoto);
-      if (msg) {
-        setError(msg);
-        return;
-      }
-    }
-
-    setBusy(true);
-    try {
-      const payload = {
-        name: form.name.trim(),
-        cpf: form.cpf.trim(),
-        dataNascimento: form.dataNascimento,
-        tipo: tipoFromGrau(form.grau),
-        unitId: form.unitId || "",
-        periodo: form.periodo || "",
-        grau: form.grau || "",
-        status: "aprovado", // professor cadastrando pessoalmente já é confiável
-      };
-      if (menorDeIdade) {
-        payload.responsavelNome = form.responsavelNome.trim();
-        payload.responsavelDocTipo = form.responsavelDocTipo;
-        payload.responsavelDocNumero = form.responsavelDocNumero.trim();
-        payload.responsavelDocFoto = respDocFoto;
-        payload.autorizacaoResponsavelFoto = autorizacaoFoto;
-      }
-      const newId = await createStudent(payload);
-      const cpfKey = payload.cpf.replace(/\D/g, "");
-      if (cpfKey) {
-        // mesmo padrão do cadastro pelo admin: sem login ainda, então
-        // authEmail fica nulo e o que aponta pro cadastro é o studentId.
-        await setDoc(doc(db, "cpfIndex", cpfKey), { studentId: newId, authEmail: null }).catch(() => {});
-      }
-      setSucesso(`${payload.name} cadastrado(a) com sucesso.`);
-      resetForm();
-    } catch (err) {
-      setError("Não consegui salvar o cadastro. Tente de novo.");
-    }
-    setBusy(false);
-  }
-
-  if (!aberto) {
-    return (
+  return (
+    <div className="flex flex-col gap-1.5">
       <button
-        onClick={() => setAberto(true)}
+        onClick={() => {
+          setSucesso("");
+          setAberto(true);
+        }}
         style={{ background: C.bgPanel, borderColor: C.line, color: C.textDim }}
         className="border rounded-md p-4 text-sm font-medium text-left flex items-center gap-2"
       >
         <Users size={16} />
         Cadastrar aluno presencialmente
       </button>
-    );
-  }
-
-  return (
-    <form onSubmit={handleSubmit} style={{ background: C.bgPanel, borderColor: C.line }} className="border rounded-md p-4 flex flex-col gap-2">
-      <div style={{ color: C.text }} className="font-semibold text-sm flex items-center justify-between">
-        Cadastrar aluno presencialmente
-        <button type="button" onClick={() => setAberto(false)} style={{ color: C.textFaint }}>
-          <X size={16} />
-        </button>
-      </div>
-
-      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-        <input
-          value={form.name}
-          onChange={(e) => setField("name", e.target.value)}
-          placeholder="Nome"
-          style={{ background: C.bgRaised, borderColor: C.line, color: C.text, height: "42px", boxSizing: "border-box" }}
-          className="border rounded-md px-3 py-2 text-sm outline-none"
-        />
-        <input
-          value={form.cpf}
-          onChange={(e) => setField("cpf", e.target.value.replace(/\D/g, ""))}
-          placeholder="CPF (opcional)"
-          inputMode="numeric"
-          maxLength={11}
-          style={{ background: C.bgRaised, borderColor: C.line, color: C.text, height: "42px", boxSizing: "border-box" }}
-          className="border rounded-md px-3 py-2 text-sm outline-none"
-        />
-      </div>
-
-      <div>
-        <FieldLabel>Data de nascimento</FieldLabel>
-        <input
-          type="date"
-          value={form.dataNascimento}
-          onChange={(e) => setField("dataNascimento", e.target.value)}
-          style={{ background: C.bgRaised, borderColor: C.line, color: C.text, height: "42px", boxSizing: "border-box", width: "100%", maxWidth: "100%", minWidth: 0 }}
-          className="border rounded-md px-3 py-2 text-sm outline-none"
-        />
-      </div>
-
-      <Select value={form.grau} onChange={(v) => setField("grau", v)} placeholder="Grau (ainda não definido)" options={GRAUS.map((g) => ({ value: g, label: g }))} />
-
-      <div className="grid grid-cols-2 gap-2">
-        <Select value={form.unitId} onChange={(v) => setField("unitId", v)} placeholder={isProfessor ? "Unidade (opcional)" : "Unidade"} options={units.map((u) => ({ value: u.id, label: u.name }))} />
-        <Select value={form.periodo} onChange={(v) => setField("periodo", v)} placeholder={isProfessor ? "Período (opcional)" : "Período"} options={PERIODS.map((p) => ({ value: p, label: p }))} />
-      </div>
-
-      {menorDeIdade && (
-        <BlocoResponsavel
-          form={form}
-          setField={setField}
-          dataNascimento={form.dataNascimento}
-          autorizacaoFoto={autorizacaoFoto}
-          setAutorizacaoFoto={setAutorizacaoFoto}
-          docFoto={respDocFoto}
-          setDocFoto={setRespDocFoto}
-        />
-      )}
-
-      {error && (
-        <div style={{ color: C.red }} className="text-xs">
-          {error}
-        </div>
-      )}
       {sucesso && (
-        <div style={{ color: C.oliveBright }} className="text-xs">
+        <div style={{ color: C.oliveBright }} className="text-xs px-1">
           {sucesso}
         </div>
       )}
-
-      <button type="submit" disabled={busy} style={{ background: C.red, color: C.text }} className="rounded-md py-2 text-sm font-semibold disabled:opacity-60">
-        {busy ? "Salvando..." : "Cadastrar"}
-      </button>
-    </form>
+      {aberto && <CadastroPresencialModal units={units} onClose={() => setAberto(false)} onSaved={(nome) => setSucesso(`${nome} cadastrado(a) com sucesso.`)} />}
+    </div>
   );
 }
 
