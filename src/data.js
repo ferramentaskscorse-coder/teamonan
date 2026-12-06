@@ -1,4 +1,4 @@
-import { collection, doc, writeBatch, serverTimestamp } from "firebase/firestore";
+import { collection, doc, setDoc, writeBatch, serverTimestamp } from "firebase/firestore";
 import { db } from "./firebase";
 
 // Dados sensíveis ficam em "studentsPrivate" (mesmo id do aluno), legíveis
@@ -78,4 +78,29 @@ export async function approveStudent(s) {
     batch.set(doc(db, "roles", s.uid), { role: "professor", studentId: s.id, grantedAt: serverTimestamp() });
   }
   await batch.commit();
+}
+
+// Quem recusa um cadastro feito pelo admin aparece para a pessoa como o mestre.
+export const NOME_MESTRE = "mestre Onan";
+
+// Recusa um cadastro pendente: guarda o motivo (opcional) em recusas/{uid}
+// para a pessoa ver ao entrar de novo, e apaga o cadastro. "por" diz quem
+// recusou: { tipo: "admin" } ou { tipo: "professor", nome, unidade }.
+export async function rejectStudent(s, motivo, por) {
+  if (s.uid) {
+    try {
+      await setDoc(doc(db, "recusas", s.uid), {
+        motivo: (motivo || "").trim(),
+        recusadoPorTipo: por.tipo,
+        recusadoPorNome: por.tipo === "professor" ? por.nome || "" : NOME_MESTRE,
+        recusadoPorUnidade: por.tipo === "professor" ? por.unidade || "" : "",
+        nomeCadastro: s.name || "",
+        recusadoEm: serverTimestamp(),
+      });
+    } catch (e) {
+      // se as regras novas ainda não foram publicadas, a recusa segue mesmo assim
+      console.error("Falha ao salvar o motivo da recusa", e);
+    }
+  }
+  await deleteStudent(s.id);
 }

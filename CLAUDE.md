@@ -36,6 +36,7 @@ Arquivos estáticos (ícones, manifest) ficam em `public/` (na raiz do repositó
 - `studentsPrivate/{id}`: cpf, dataNascimento, responsavelNome/DocTipo/DocNumero/DocFoto,
   autorizacaoResponsavelFoto, docFoto, termosAceitos, termosAceitosEm, uid. Só equipe ou o dono leem.
 - `cpfIndex/{cpf}`: get público, list proibido.
+- `recusas/{uid}`: motivo da última recusa (motivo, recusadoPorTipo/Nome/Unidade, nomeCadastro, recusadoEm).
 - `attendance` (com `studentUid`), `classes` (`{unitId, period, teacherId, date}`; a aula só existe
   depois da primeira presença), `units`, `grauHistorico` (só staff), `roles`.
 - Fotos são data URLs comprimidas dentro dos documentos (sem Storage).
@@ -58,6 +59,10 @@ Arquivos estáticos (ícones, manifest) ficam em `public/` (na raiz do repositó
   diante: 10 / 11–15 / acima de 15. Falta = dia com aula na unidade+período do aluno sem presença
   dele; hoje não conta. Pop-up para o aluno a cada acesso a partir de 25/50/75/100% do limite.
   Dashboard admin: KPI "Total de faltas" e rosca por faixa, com lista de quem está a partir de 75%.
+- Recusa de cadastro (admin e professor): abre a janela "Motivo da recusa" (campo opcional). O motivo
+  fica em `recusas/{uid}` e a pessoa vê ao entrar de novo, com o pedido para procurar quem recusou
+  (professor pelo nome/unidade; admin aparece como "mestre Onan", constante `NOME_MESTRE` em
+  `src/data.js`). O aviso some quando ela manda um cadastro novo. Sem e-mail (decisão da Karen).
 - Professores aprovados cadastram aluno (único jeito de a equipe cadastrar presencialmente), aprovam
   e marcam presença da turma. Não apagam cadastro aprovado nem mudam grau.
 
@@ -65,7 +70,6 @@ Arquivos estáticos (ícones, manifest) ficam em `public/` (na raiz do repositó
 - Regras do Firestore nunca foram testadas em emulador: teste manual dos fluxos após mudar.
 - Upload pelo site do GitHub criou duplicatas (`Arquivo_1.jsx`) e deixou arquivos fora de `public/`.
   Prefira git/Claude Code. Não deixe `_1` nem arquivos soltos.
-- `ModeSelect.jsx` é sobra da tela antiga e pode ser apagado.
 - `todayISO()` usa UTC; as datas de aula seguem essa mesma convenção.
 - Aluno consegue trocar o próprio período/unidade no perfil (afeta a contagem de faltas).
 - O CPF não prova identidade; professores veem CPF e documentos de todos; detecção de foto feita por

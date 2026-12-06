@@ -2,9 +2,9 @@ import { useState, useEffect } from "react";
 import { collection, onSnapshot, addDoc, updateDoc, deleteDoc, doc, setDoc, query, where, serverTimestamp } from "firebase/firestore";
 import { Camera, Check, LogOut, Pencil, AlertTriangle, Loader2, Users, Clock, X } from "lucide-react";
 import { db, auth, logoutAny, setCpfIndex, getMyRole } from "../firebase";
-import { createStudent, deleteStudent, approveStudent, mergeStudents } from "../data";
+import { createStudent, approveStudent, rejectStudent, mergeStudents } from "../data";
 import { C, PERIODS, GRAUS, tipoFromGrau, fmtDate, todayISO, grauEdicaoLiberada, calcularIdade, ehMenorDeIdade, compressPhoto } from "../theme";
-import { Select, FieldLabel, Modal, TermoAceite, FotoCampo, BlocoResponsavel, validarResponsavel, DocumentosConferencia, faltandoParaAprovar } from "../ui";
+import { Select, FieldLabel, Modal, TermoAceite, FotoCampo, BlocoResponsavel, validarResponsavel, DocumentosConferencia, faltandoParaAprovar, RecusaModal } from "../ui";
 import { avisoFaltas, contarFaltas } from "../faltas";
 import logo from "../assets/logo.jpg";
 
@@ -50,6 +50,18 @@ export default function AlunoHome({ onBack }) {
     return () => unsubs.forEach((u) => u());
   }, [role, isStaffUser, uid]);
 
+  // Motivo da recusa (se um cadastro anterior foi recusado): fica em
+  // recusas/{uid} até a pessoa mandar um cadastro novo.
+  const [recusa, setRecusa] = useState(null);
+  useEffect(() => {
+    if (!uid) return;
+    return onSnapshot(
+      doc(db, "recusas", uid),
+      (d) => setRecusa(d.exists() ? d.data() : null),
+      (e) => console.error("Falha ao ler recusa", e)
+    );
+  }, [uid]);
+
   const me = students.find((s) => s.uid === uid);
   const professores = students.filter((s) => s.tipo === "professor");
   const studentsCompletos = isStaffUser ? mergeStudents(students, studentsPriv) : students;
@@ -80,7 +92,7 @@ export default function AlunoHome({ onBack }) {
   // Já carregou tudo e não achou um cadastro vinculado a esse login — em vez
   // de ficar girando sem explicação, pede os dados que faltam direto aqui.
   if (!me) {
-    return <CompleteCadastro units={units} onLogout={handleLogout} />;
+    return <CompleteCadastro units={units} onLogout={handleLogout} recusa={recusa} />;
   }
 
   return (
@@ -117,7 +129,7 @@ export default function AlunoHome({ onBack }) {
             )}
             {me.tipo === "professor" && isStaffUser && (
               <>
-                <AprovacoesCard students={studentsCompletos} units={units} />
+                <AprovacoesCard students={studentsCompletos} units={units} me={me} />
                 <CadastrarAlunoCard units={units} />
                 <TurmaCard me={me} units={units} students={students} classes={classes} attendance={attendance} />
               </>
@@ -154,7 +166,7 @@ export default function AlunoHome({ onBack }) {
   );
 }
 
-function CompleteCadastro({ units, onLogout }) {
+function CompleteCadastro({ units, onLogout, recusa }) {
   const [name, setName] = useState("");
   const [dataNascimento, setDataNascimento] = useState("");
   const [unitId, setUnitId] = useState("");
@@ -243,6 +255,8 @@ function CompleteCadastro({ units, onLogout }) {
         termosAceitos: true,
         termosAceitosEm: serverTimestamp(),
       });
+      // cadastro novo enviado: o aviso da recusa anterior não vale mais
+      if (recusa) await deleteDoc(doc(db, "recusas", auth.currentUser.uid)).catch(() => {});
       // a tela sai sozinha assim que o onSnapshot de students encontrar
       // esse novo registro — não precisa fazer nada aqui.
     } catch (err) {
@@ -261,12 +275,31 @@ function CompleteCadastro({ units, onLogout }) {
         <div className="flex flex-col items-center gap-3 mb-1">
           <img src={logo} alt="Team Onan" className="w-14 h-14 rounded-full object-cover" style={{ border: `2px solid ${C.red}` }} />
           <div style={{ color: C.text }} className="font-bold text-lg tracking-tight text-center">
-            Falta completar seu cadastro
+            {recusa ? "Seu cadastro não foi aprovado" : "Falta completar seu cadastro"}
           </div>
           <div style={{ color: C.textFaint }} className="text-xs text-center">
-            Seu login já existe, só falta preencher seus dados.
+            {recusa ? "Depois de conversar, você pode preencher seus dados de novo aqui embaixo." : "Seu login já existe, só falta preencher seus dados."}
           </div>
         </div>
+
+        {recusa && (
+          <div style={{ background: C.bgRaised, borderColor: C.red }} className="border rounded-md p-3 flex flex-col gap-2 text-sm">
+            <div style={{ color: C.red }} className="font-semibold flex items-center gap-2">
+              <AlertTriangle size={16} className="shrink-0" />
+              Cadastro recusado
+            </div>
+            {recusa.motivo ? (
+              <div style={{ color: C.text }} className="leading-relaxed whitespace-pre-wrap break-words">
+                <span style={{ color: C.textFaint }}>Motivo: </span>
+                {recusa.motivo}
+              </div>
+            ) : null}
+            <div style={{ color: C.textDim }} className="leading-relaxed">
+              Procure {recusa.recusadoPorTipo === "professor" && recusa.recusadoPorNome ? `o professor ${recusa.recusadoPorNome}` : recusa.recusadoPorNome || "o mestre Onan"}
+              {recusa.recusadoPorUnidade ? ` (unidade ${recusa.recusadoPorUnidade})` : ""} para entender e resolver.
+            </div>
+          </div>
+        )}
 
         <div>
           <FieldLabel>Nome</FieldLabel>
@@ -440,7 +473,7 @@ function ProfileCard({ me, units }) {
 // autocadastros (aluno ou professor). Quem aprovar primeiro resolve — some
 // da tela de todo mundo assim que aprovado.
 // ---------------------------------------------------------------------------
-function AprovacoesCard({ students, units }) {
+function AprovacoesCard({ students, units, me }) {
   const pendentes = students.filter((s) => s.status === "pendente");
   const [confirmandoRecusa, setConfirmandoRecusa] = useState(null);
   const [conferidos, setConferidos] = useState({});
@@ -451,8 +484,12 @@ function AprovacoesCard({ students, units }) {
     await approveStudent(s);
   }
 
-  async function recusar(id) {
-    await deleteStudent(id);
+  async function recusar(s, motivo) {
+    await rejectStudent(s, motivo, {
+      tipo: "professor",
+      nome: me?.name || "",
+      unidade: units.find((u) => u.id === me?.unitId)?.name || "",
+    });
     setConfirmandoRecusa(null);
   }
 
@@ -479,19 +516,9 @@ function AprovacoesCard({ students, units }) {
             </div>
           </div>
           <div className="flex items-center gap-1.5 shrink-0">
-            {confirmandoRecusa === s.id ? (
-              <>
-                <span style={{ color: C.textFaint }} className="text-xs">
-                  Confirma?
-                </span>
-                <button onClick={() => recusar(s.id)} style={{ background: C.red, color: C.text }} className="rounded-md px-2 py-1.5 text-xs font-medium">
-                  Sim
-                </button>
-                <button onClick={() => setConfirmandoRecusa(null)} style={{ color: C.textFaint }} className="text-xs">
-                  Não
-                </button>
-              </>
-            ) : (
+            {confirmandoRecusa === s.id && (
+              <RecusaModal nome={s.name} onConfirm={(motivo) => recusar(s, motivo)} onClose={() => setConfirmandoRecusa(null)} />
+            )}
               <>
                 <button
                   onClick={() => setConfirmandoRecusa(s.id)}
@@ -511,7 +538,6 @@ function AprovacoesCard({ students, units }) {
                   Aprovar
                 </button>
               </>
-            )}
           </div>
           </div>
           <DocumentosConferencia s={s} conferido={!!conferidos[s.id]} onConferido={(v) => setConferidos((c) => ({ ...c, [s.id]: v }))} />

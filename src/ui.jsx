@@ -403,3 +403,62 @@ export function DocumentosConferencia({ s, conferido, onConferido }) {
     </div>
   );
 }
+
+// Janela "Motivo da recusa": o motivo é opcional; a pessoa recusada vê esse
+// texto na próxima vez que entrar no site.
+export function RecusaModal({ nome, onConfirm, onClose }) {
+  const [motivo, setMotivo] = useState("");
+  const [busy, setBusy] = useState(false);
+  async function confirmar() {
+    setBusy(true);
+    try {
+      await onConfirm(motivo);
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <Modal onClose={busy ? undefined : onClose}>
+      <div className="flex flex-col gap-3">
+        <div style={{ color: C.text }} className="font-bold text-base">
+          Recusar cadastro
+        </div>
+        <div style={{ color: C.textDim }} className="text-sm">
+          {nome || "(sem nome)"}
+        </div>
+        <label className="flex flex-col gap-1.5">
+          <span style={{ color: C.textDim }} className="text-xs">
+            Motivo da recusa (opcional)
+          </span>
+          <textarea
+            value={motivo}
+            onChange={(e) => setMotivo(e.target.value)}
+            rows={4}
+            maxLength={500}
+            autoFocus
+            placeholder="Ex.: a foto do documento está ilegível."
+            style={{ background: C.bgRaised, borderColor: C.line, color: C.text }}
+            className="border rounded-md px-3 py-2 text-sm resize-none outline-none"
+          />
+        </label>
+        <div style={{ color: C.textFaint }} className="text-xs leading-relaxed">
+          A pessoa vai ver esse motivo quando entrar no site, com o pedido para procurar quem recusou.
+        </div>
+        <div className="flex gap-2 justify-end">
+          <button onClick={onClose} disabled={busy} style={{ color: C.textFaint }} className="text-sm px-3">
+            Cancelar
+          </button>
+          <button
+            onClick={confirmar}
+            disabled={busy}
+            style={{ background: C.red, color: C.text }}
+            className="rounded-md px-4 py-2 text-sm font-medium flex items-center gap-1.5 disabled:opacity-50"
+          >
+            {busy ? <Loader2 size={14} className="animate-spin" /> : <X size={14} />}
+            Recusar
+          </button>
+        </div>
+      </div>
+    </Modal>
+  );
+}

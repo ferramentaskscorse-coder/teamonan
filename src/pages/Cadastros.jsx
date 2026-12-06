@@ -4,9 +4,9 @@ import Papa from "papaparse";
 import * as XLSX from "xlsx";
 import { Plus, Trash2, Pencil, X, Mic, Upload, Loader2, AlertTriangle, Check, Clock, Camera } from "lucide-react";
 import { db, auth } from "../firebase";
-import { createStudent, updateStudent, deleteStudent, approveStudent, splitStudent, PRIVATE_FIELDS } from "../data";
+import { createStudent, updateStudent, deleteStudent, approveStudent, rejectStudent, splitStudent, PRIVATE_FIELDS } from "../data";
 import { C, PERIODS, GRAUS, tipoFromGrau, fmtDate, grauEdicaoLiberada, seteDiasAPartirDeHoje, calcularIdade, ehMenorDeIdade, compressPhoto, todayISO } from "../theme";
-import { Select, Modal, BlocoResponsavel, validarResponsavel, DocumentosConferencia, faltandoParaAprovar } from "../ui";
+import { Select, Modal, BlocoResponsavel, validarResponsavel, DocumentosConferencia, faltandoParaAprovar, RecusaModal } from "../ui";
 
 function normalize(str) {
   return (str || "")
@@ -65,8 +65,8 @@ function Aprovacoes({ students, units }) {
     await approveStudent(s);
   }
 
-  async function recusar(id) {
-    await deleteStudent(id);
+  async function recusar(s, motivo) {
+    await rejectStudent(s, motivo, { tipo: "admin" });
     setConfirmandoRecusa(null);
   }
 
@@ -75,7 +75,7 @@ function Aprovacoes({ students, units }) {
       <div style={{ color: C.textDim }} className="text-xs leading-relaxed">
         Novos cadastros feitos pela própria pessoa (aluno ou professor) ficam aqui até alguém da equipe ou um professor já
         aprovado confirmar. Quem aprovar primeiro resolve — some da lista dos dois. Recusar apaga o cadastro; a pessoa
-        continua com o login e pode preencher os dados de novo se precisar.
+        continua com o login, vê o motivo da recusa ao entrar e pode preencher os dados de novo.
       </div>
       {pendentes.length === 0 && (
         <div style={{ background: C.bgPanel, borderColor: C.line, color: C.textFaint }} className="border rounded-md p-6 text-sm text-center">
@@ -99,19 +99,9 @@ function Aprovacoes({ students, units }) {
             </div>
           </div>
           <div className="flex items-center gap-2 shrink-0">
-            {confirmandoRecusa === s.id ? (
-              <>
-                <span style={{ color: C.textFaint }} className="text-xs">
-                  Confirma?
-                </span>
-                <button onClick={() => recusar(s.id)} style={{ background: C.red, color: C.text }} className="rounded-md px-2 py-2 text-xs font-medium">
-                  Sim, recusar
-                </button>
-                <button onClick={() => setConfirmandoRecusa(null)} style={{ color: C.textFaint }} className="text-xs">
-                  Cancelar
-                </button>
-              </>
-            ) : (
+            {confirmandoRecusa === s.id && (
+              <RecusaModal nome={s.name} onConfirm={(motivo) => recusar(s, motivo)} onClose={() => setConfirmandoRecusa(null)} />
+            )}
               <>
                 <button
                   onClick={() => setConfirmandoRecusa(s.id)}
@@ -131,7 +121,6 @@ function Aprovacoes({ students, units }) {
                   Aprovar
                 </button>
               </>
-            )}
           </div>
           </div>
           <DocumentosConferencia s={s} conferido={!!conferidos[s.id]} onConferido={(v) => setConferidos((c) => ({ ...c, [s.id]: v }))} />
