@@ -1,6 +1,6 @@
 import { useState } from "react";
-import { Camera, Loader2 } from "lucide-react";
-import { C, TERMO_TEXTO, compressPhoto, calcularIdade } from "./theme";
+import { Camera, Loader2, X, FileText } from "lucide-react";
+import { C, TERMO_TEXTO, compressPhoto, calcularIdade, ehMenorDeIdade } from "./theme";
 
 export function NavTab({ active, onClick, icon: Icon, children }) {
   return (
@@ -231,4 +231,175 @@ export function validarResponsavel(form, docFoto, autorizacaoFoto) {
     return "Para menor de idade, preencha o nome do responsável, o tipo e número do documento e a foto dele segurando o documento.";
   }
   return "";
+}
+
+
+// ---------------------------------------------------------------------------
+// Conferência de documentos (usada na aprovação e depois, no cadastro)
+// ---------------------------------------------------------------------------
+
+// Mostra uma imagem em tamanho grande; clicar fora ou no X fecha.
+export function ImagemModal({ src, titulo, onClose }) {
+  return (
+    <div
+      onClick={onClose}
+      style={{ background: "rgba(0,0,0,0.88)" }}
+      className="fixed inset-0 z-50 flex flex-col items-center justify-center p-3 gap-3"
+    >
+      <div className="w-full max-w-3xl flex items-center justify-between">
+        <div style={{ color: C.text }} className="text-sm font-medium">
+          {titulo}
+        </div>
+        <button onClick={onClose} style={{ color: C.text }} aria-label="Fechar">
+          <X size={22} />
+        </button>
+      </div>
+      <img
+        src={src}
+        alt={titulo}
+        onClick={(e) => e.stopPropagation()}
+        style={{ maxHeight: "82vh" }}
+        className="max-w-full max-w-3xl object-contain rounded-md"
+      />
+    </div>
+  );
+}
+
+function TermoModal({ onClose }) {
+  return (
+    <div onClick={onClose} style={{ background: "rgba(0,0,0,0.7)" }} className="fixed inset-0 z-50 flex items-center justify-center p-4">
+      <div
+        onClick={(e) => e.stopPropagation()}
+        style={{ background: C.bgPanel, borderColor: C.line, maxHeight: "85vh" }}
+        className="border rounded-md max-w-lg w-full p-5 flex flex-col gap-3"
+      >
+        <div className="flex items-center justify-between">
+          <div style={{ color: C.text }} className="text-sm font-semibold">
+            Termo aceito
+          </div>
+          <button onClick={onClose} style={{ color: C.textDim }} aria-label="Fechar">
+            <X size={18} />
+          </button>
+        </div>
+        <div style={{ color: C.textDim }} className="text-xs leading-relaxed whitespace-pre-wrap overflow-y-auto">
+          {TERMO_TEXTO}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function dataHoraTermo(s) {
+  const d = s?.termosAceitosEm?.toDate ? s.termosAceitosEm.toDate() : null;
+  return d ? d.toLocaleString("pt-BR", { day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit" }) : "";
+}
+
+// O que falta para o cadastro poder ser aprovado com segurança.
+export function faltandoParaAprovar(s) {
+  const faltas = [];
+  const menor = ehMenorDeIdade(s.dataNascimento) || !!s.responsavelNome;
+  if (!s.docFoto) faltas.push("foto da pessoa segurando o documento");
+  if (menor) {
+    if (!s.responsavelNome || !s.responsavelDocNumero) faltas.push("nome e documento do responsável");
+    if (!s.responsavelDocFoto) faltas.push("foto do responsável segurando o documento");
+  }
+  if (!s.termosAceitos) faltas.push("aceite do termo");
+  return faltas;
+}
+
+function Miniatura({ src, titulo, onAbrir }) {
+  return (
+    <div className="flex flex-col gap-1" style={{ width: 112 }}>
+      {src ? (
+        <button
+          type="button"
+          onClick={() => onAbrir({ src, titulo })}
+          style={{ borderColor: C.line }}
+          className="border rounded-md overflow-hidden"
+          aria-label={`Ver ${titulo} em tamanho grande`}
+        >
+          <img src={src} alt={titulo} style={{ width: 112, height: 112 }} className="object-cover block" />
+        </button>
+      ) : (
+        <div
+          style={{ borderColor: C.red, color: C.red, width: 112, height: 112 }}
+          className="border border-dashed rounded-md flex items-center justify-center text-xs text-center p-2"
+        >
+          Sem foto
+        </div>
+      )}
+      <div style={{ color: C.textFaint }} className="text-xs leading-tight">
+        {titulo}
+        {src && <div style={{ color: C.brass }}>toque para ampliar</div>}
+      </div>
+    </div>
+  );
+}
+
+// Fotos, dados do responsável e termo de uma pessoa, para quem aprova (ou
+// depois, para conferir de novo). Se `onConferido` vier, mostra a caixinha
+// "conferi tudo" que libera o botão de aprovar.
+export function DocumentosConferencia({ s, conferido, onConferido }) {
+  const [imagem, setImagem] = useState(null);
+  const [verTermo, setVerTermo] = useState(false);
+  const menor = ehMenorDeIdade(s.dataNascimento) || !!s.responsavelNome;
+  const faltando = faltandoParaAprovar(s);
+  const quando = dataHoraTermo(s);
+
+  return (
+    <div style={{ background: C.bgRaised, borderColor: C.line }} className="border rounded-md p-3 flex flex-col gap-3">
+      <div className="flex flex-wrap gap-3">
+        <Miniatura src={s.docFoto} titulo={menor ? "Foto do menor com documento" : "Foto com o documento"} onAbrir={setImagem} />
+        {menor && <Miniatura src={s.responsavelDocFoto} titulo="Responsável com o documento" onAbrir={setImagem} />}
+        {menor && s.autorizacaoResponsavelFoto && <Miniatura src={s.autorizacaoResponsavelFoto} titulo="Autorização assinada" onAbrir={setImagem} />}
+      </div>
+
+      <div style={{ color: C.textDim }} className="text-xs leading-relaxed flex flex-col gap-0.5">
+        {s.cpf && <div>CPF: {s.cpf}</div>}
+        {s.dataNascimento && (
+          <div>
+            Nascimento: {s.dataNascimento.split("-").reverse().join("/")} ({calcularIdade(s.dataNascimento)} anos)
+          </div>
+        )}
+        {menor && (
+          <div style={{ color: C.brass }}>
+            Responsável: {s.responsavelNome || "—"}
+            {s.responsavelDocTipo ? ` · ${s.responsavelDocTipo}` : ""}
+            {s.responsavelDocNumero ? ` ${s.responsavelDocNumero}` : ""}
+          </div>
+        )}
+        <div style={{ color: s.termosAceitos ? C.oliveBright : C.red }} className="flex items-center gap-2 flex-wrap">
+          {s.termosAceitos ? `Termo aceito${quando ? ` em ${quando}` : ""}` : "Termo NÃO aceito"}
+          <button type="button" onClick={() => setVerTermo(true)} style={{ color: C.brass }} className="underline underline-offset-2 flex items-center gap-1">
+            <FileText size={12} />
+            ler termo
+          </button>
+        </div>
+      </div>
+
+      {faltando.length > 0 && (
+        <div style={{ color: C.red }} className="text-xs">
+          Faltando: {faltando.join("; ")}.
+        </div>
+      )}
+
+      {onConferido && (
+        <label style={{ color: C.text }} className="flex items-start gap-2 text-sm cursor-pointer">
+          <input
+            type="checkbox"
+            checked={!!conferido}
+            onChange={(e) => onConferido(e.target.checked)}
+            disabled={faltando.length > 0}
+            className="mt-0.5"
+          />
+          <span>
+            Conferi a foto, o documento{menor ? " do responsável" : ""} e o termo aceito
+          </span>
+        </label>
+      )}
+
+      {imagem && <ImagemModal src={imagem.src} titulo={imagem.titulo} onClose={() => setImagem(null)} />}
+      {verTermo && <TermoModal onClose={() => setVerTermo(false)} />}
+    </div>
+  );
 }
