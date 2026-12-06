@@ -556,6 +556,9 @@ function PeopleList({ units, students }) {
   const [historico, setHistorico] = useState([]);
 
   const editingStudent = editingId ? students.find((x) => x.id === editingId) : null;
+  // Na lista só aparece quem já foi aprovado; pendentes ficam na aba Aprovações.
+  // (Cadastro antigo sem status conta como aprovado.)
+  const aprovados = students.filter((s) => (s.status || "aprovado") === "aprovado");
   const grauMudou = !!editingStudent && (form.grau || "") !== (editingStudent.grau || "");
 
   // histórico de mudanças de grau (com foto do certificado, quando houver)
@@ -851,12 +854,12 @@ function PeopleList({ units, students }) {
       )}
 
       <div style={{ background: C.bgPanel, borderColor: C.line }} className="border rounded-md overflow-hidden">
-        {students.length === 0 && (
+        {aprovados.length === 0 && (
           <div style={{ color: C.textFaint }} className="text-sm px-4 py-6 text-center">
             Nada cadastrado ainda.
           </div>
         )}
-        {[...students].sort((a, b) => a.name.localeCompare(b.name, "pt-BR")).map((s) => (
+        {[...aprovados].sort((a, b) => a.name.localeCompare(b.name, "pt-BR")).map((s) => (
           <div key={s.id} style={{ borderColor: C.lineSoft }} className="border-b last:border-0 flex items-center justify-between px-4 py-2.5 gap-2">
             <div className="min-w-0">
               <div style={{ color: C.text }} className="text-sm truncate">

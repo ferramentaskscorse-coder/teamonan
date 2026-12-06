@@ -63,6 +63,8 @@ Arquivos estáticos (ícones, manifest) ficam em `public/` (na raiz do repositó
   fica em `recusas/{uid}` e a pessoa vê ao entrar de novo, com o pedido para procurar quem recusou
   (professor pelo nome/unidade; admin aparece como "mestre Onan", constante `NOME_MESTRE` em
   `src/data.js`). O aviso some quando ela manda um cadastro novo. Sem e-mail (decisão da Karen).
+- Aba "Alunos e Professores" (admin) lista só aprovados (sem status conta como aprovado); pendentes
+  ficam só na aba Aprovações.
 - Professores aprovados cadastram aluno (único jeito de a equipe cadastrar presencialmente), aprovam
   e marcam presença da turma. Não apagam cadastro aprovado nem mudam grau.
 
