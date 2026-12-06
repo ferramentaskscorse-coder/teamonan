@@ -1,6 +1,7 @@
 import { useState, useMemo } from "react";
 import { C, GRAUS, fmtDate, todayISO } from "../theme";
 import { Select, EmptyState, StatCard, SectionTitle, TaxaBar } from "../ui";
+import { avisoFaltas, contarFaltas, limitesFaltas } from "../faltas";
 
 const MESES = ["Jan", "Fev", "Mar", "Abr", "Mai", "Jun", "Jul", "Ago", "Set", "Out", "Nov", "Dez"];
 
@@ -62,6 +63,14 @@ export default function Dashboard({ units, students, classes, attendance }) {
   const totalAulas = scopeClasses.length;
   const totalPresencas = scopeAttendance.length;
   const mediaPorAula = totalAulas ? (totalPresencas / totalAulas).toFixed(1) : "0";
+  // Faltas no recorte atual (mesmo filtro de mês/unidade/professor/aluno), contadas
+  // desde 02/12/2026 e sem zerar na mudança de grau, para ser um total geral.
+  const totalFaltas = useMemo(() => {
+    const hojeISO = todayISO();
+    return alunos
+      .filter((s) => (s.status || "aprovado") === "aprovado" && (!unitId || s.unitId === unitId) && (!studentId || s.id === studentId))
+      .reduce((soma, s) => soma + contarFaltas({ ...s, grauDesde: undefined }, scopeClasses, attendance, hojeISO), 0);
+  }, [alunos, scopeClasses, attendance, unitId, studentId]);
   const presencasDeProfessores = scopeAttendance.filter((a) => {
     const pessoa = students.find((s) => s.id === a.studentId);
     return pessoa?.tipo === "professor";
@@ -230,6 +239,41 @@ export default function Dashboard({ units, students, classes, attendance }) {
       .sort((a, b) => (a.ultima || "") < (b.ultima || "") ? -1 : 1);
   }, [alunos, classes, attendance, units, unitId]);
 
+  // ---- Limite de faltas para graduação (regras de 02/12/2026) ----
+  const FAIXAS_FALTAS = [
+    { key: "ok", label: "Abaixo de 25% do limite", cor: "#7C8F58" },
+    { key: "meio", label: "25% a 74% do limite", cor: "#D4B45A" },
+    { key: "75", label: "75% a 99% do limite", cor: "#D9772B" },
+    { key: "100", label: "No limite (100%)", cor: "#E0524F" },
+    { key: "analise", label: "Análise individual", cor: "#B8272B" },
+    { key: "excedeu", label: "Ultrapassou o limite", cor: "#7A1F4D" },
+  ];
+  const faltasResumo = useMemo(() => {
+    const hojeISO = todayISO();
+    const linhas = alunos
+      .filter((s) => (s.status || "aprovado") === "aprovado" && (!unitId || s.unitId === unitId))
+      .map((s) => {
+        const faltas = contarFaltas(s, classes, attendance, hojeISO);
+        const aviso = avisoFaltas(s.grau, faltas);
+        const nivel = aviso?.nivel || "ok";
+        const faixa = nivel === "25" || nivel === "50" ? "meio" : nivel;
+        return {
+          id: s.id,
+          name: s.name,
+          unitName: units.find((u) => u.id === s.unitId)?.name || "—",
+          faltas,
+          limite: limitesFaltas(s.grau).regular,
+          faixa,
+        };
+      });
+    const contagem = Object.fromEntries(FAIXAS_FALTAS.map((f) => [f.key, 0]));
+    for (const l of linhas) contagem[l.faixa]++;
+    const criticos = linhas
+      .filter((l) => ["75", "100", "analise", "excedeu"].includes(l.faixa))
+      .sort((a, b) => b.faltas / b.limite - a.faltas / a.limite);
+    return { total: linhas.length, contagem, criticos };
+  }, [alunos, classes, attendance, units, unitId]);
+
   return (
     <div className="flex flex-col gap-6 max-w-4xl">
       <div style={{ background: C.bgPanel, borderColor: C.line }} className="border rounded-md p-4 grid grid-cols-2 sm:grid-cols-4 gap-3">
@@ -284,9 +328,10 @@ export default function Dashboard({ units, students, classes, attendance }) {
             </div>
           </div>
 
-          <div className="grid grid-cols-3 gap-3">
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
             <StatCard label="Total de aulas" value={totalAulas} />
             <StatCard label="Total de presenças" value={totalPresencas} />
+            <StatCard label="Total de faltas" value={totalFaltas} />
             <StatCard label="Média por aula" value={mediaPorAula} />
           </div>
           {presencasDeProfessores > 0 && (
@@ -403,6 +448,105 @@ export default function Dashboard({ units, students, classes, attendance }) {
                   Toque em uma unidade para ver só ela.
                 </div>
               )}
+            </div>
+          )}
+
+          {!studentId && (
+            <div>
+              <SectionTitle>Limite de faltas para graduação</SectionTitle>
+              <div style={{ background: C.bgPanel, borderColor: C.line }} className="border rounded-md p-4">
+                {faltasResumo.total === 0 ? (
+                  <div style={{ color: C.textFaint }} className="text-sm text-center py-3">
+                    Nenhum aluno aprovado nesse recorte.
+                  </div>
+                ) : (
+                  <>
+                    <div className="flex flex-col sm:flex-row items-center gap-5">
+                      <svg viewBox="0 0 100 100" className="w-36 h-36 shrink-0" role="img" aria-label="Alunos por faixa do limite de faltas">
+                        <circle cx="50" cy="50" r="38" fill="none" stroke={C.lineSoft} strokeWidth="14" />
+                        {(() => {
+                          const circ = 2 * Math.PI * 38;
+                          let acumulado = 0;
+                          return FAIXAS_FALTAS.map((f) => {
+                            const n = faltasResumo.contagem[f.key];
+                            if (!n) return null;
+                            const len = (n / faltasResumo.total) * circ;
+                            const el = (
+                              <circle
+                                key={f.key}
+                                cx="50"
+                                cy="50"
+                                r="38"
+                                fill="none"
+                                stroke={f.cor}
+                                strokeWidth="14"
+                                strokeDasharray={`${len} ${circ - len}`}
+                                strokeDashoffset={-acumulado}
+                                transform="rotate(-90 50 50)"
+                              />
+                            );
+                            acumulado += len;
+                            return el;
+                          });
+                        })()}
+                        <text x="50" y="49" textAnchor="middle" fill={C.text} fontSize="16" fontWeight="700">
+                          {faltasResumo.total}
+                        </text>
+                        <text x="50" y="62" textAnchor="middle" fill={C.textFaint} fontSize="7">
+                          alunos
+                        </text>
+                      </svg>
+                      <div className="flex flex-col gap-1.5 text-sm w-full">
+                        {FAIXAS_FALTAS.map((f) => (
+                          <div key={f.key} className="flex items-center gap-2">
+                            <span style={{ background: f.cor }} className="w-3 h-3 rounded-sm shrink-0" />
+                            <span style={{ color: C.textDim }} className="flex-1">
+                              {f.label}
+                            </span>
+                            <span style={{ color: C.text }} className="font-semibold tabular-nums">
+                              {faltasResumo.contagem[f.key]}
+                            </span>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+
+                    {faltasResumo.criticos.length > 0 && (
+                      <div style={{ borderColor: C.lineSoft }} className="border-t mt-4 pt-3">
+                        <div style={{ color: C.textFaint }} className="text-xs mb-2">
+                          A partir de 75% do limite
+                        </div>
+                        <table className="w-full text-sm">
+                          <tbody>
+                            {faltasResumo.criticos.map((l) => {
+                              const f = FAIXAS_FALTAS.find((x) => x.key === l.faixa);
+                              return (
+                                <tr key={l.id} style={{ borderColor: C.lineSoft }} className="border-b last:border-0">
+                                  <td style={{ color: C.text }} className="py-1.5">
+                                    {l.name}
+                                    <div style={{ color: C.textFaint }} className="text-xs">
+                                      {l.unitName}
+                                    </div>
+                                  </td>
+                                  <td className="py-1.5 text-right text-xs">
+                                    <span style={{ color: f.cor }} className="font-semibold">
+                                      {l.faltas} de {l.limite}
+                                    </span>
+                                    <div style={{ color: C.textFaint }}>{f.label}</div>
+                                  </td>
+                                </tr>
+                              );
+                            })}
+                          </tbody>
+                        </table>
+                      </div>
+                    )}
+                  </>
+                )}
+              </div>
+              <div style={{ color: C.textFaint }} className="text-xs mt-1.5">
+                Falta = dia com aula na unidade e período do aluno sem presença dele. Conta desde 02/12/2026 ou desde a última mudança de grau.
+              </div>
             </div>
           )}
 
