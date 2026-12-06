@@ -1,0 +1,80 @@
+# Team Onan — sistema de presença (Muay Thai)
+
+Responda e comente em português (Brasil). A dona do projeto é a Karen, que não é desenvolvedora
+de front-end: explique em linguagem simples e diga exatamente o que ela precisa fazer fora do código
+(console do Firebase, GitHub, Registro.br).
+
+## Stack
+React 18 + Vite 5 + Tailwind 3 + lucide-react, papaparse, xlsx. Firebase v10 (Firestore, Auth
+e-mail/senha). Projeto Firebase: `teamonan-c9923`. Repositório: `ferramentaskscorse-coder/teamonan`.
+Domínio: `teamonan.com.br` (Firebase Hosting; DNS no Registro.br).
+
+## Comandos
+- `npm install` · `npm run dev` · `npm run build` (sempre rodar o build antes de entregar)
+- `.env` local (não versionar) com as 6 variáveis `VITE_FIREBASE_*` (ver `.env.example`).
+
+## Deploy
+Push em `main` → GitHub Actions (`.github/workflows/deploy.yml`) faz build com os secrets
+`VITE_FIREBASE_*` e publica no Firebase Hosting (canal live) com o secret `FIREBASE_SERVICE_ACCOUNT`
+(conta de serviço `github-deploy`). Também dá para rodar manualmente (workflow_dispatch).
+**As regras do Firestore (`firestore.rules`) NÃO sobem no deploy**: a Karen cola no console
+(Firestore → Regras → Publicar). Sempre avise quando mudar o arquivo de regras.
+Arquivos estáticos (ícones, manifest) ficam em `public/` (na raiz do repositório!).
+
+## Modelo de acesso
+- `teamonan.com.br` → login de aluno/professor (CPF + senha; e-mail sintético `<cpf>@teamonan.app`
+  ou e-mail real de recuperação). `teamonan.com.br/admin` → login do admin (e-mail + senha).
+  Esconder a URL é só obscuridade: a proteção real é Auth + regras.
+- Admin = usuário do Auth + documento `roles/{uid}` com `role: "admin"` (criado à mão no console).
+  `dev: true` no mesmo documento libera a aba Manutenção (só a Karen; é só controle de tela).
+- Professor = aluno aprovado com grau Azul escuro ou acima + `roles/{uid}` `{role:"professor"}`
+  (criado ao aprovar, ao mudar o grau pelo admin, ou pelo botão "Migrar cadastros antigos").
+- Login anônimo NÃO é usado (deve estar desativado no console).
+
+## Dados (Firestore)
+- `students/{id}`: campos públicos (nome, unitId, periodo, grau, tipo, status, uid, grauDesde...).
+- `studentsPrivate/{id}`: cpf, dataNascimento, responsavelNome/DocTipo/DocNumero/DocFoto,
+  autorizacaoResponsavelFoto, docFoto, termosAceitos, termosAceitosEm, uid. Só equipe ou o dono leem.
+- `cpfIndex/{cpf}`: get público, list proibido.
+- `attendance` (com `studentUid`), `classes` (`{unitId, period, teacherId, date}`; a aula só existe
+  depois da primeira presença), `units`, `grauHistorico` (só staff), `roles`.
+- Fotos são data URLs comprimidas dentro dos documentos (sem Storage).
+- Cadastro novo feito pela própria pessoa entra `status:"pendente"`; staff aprova. Cadastro criado
+  pela equipe entra `"aprovado"`.
+
+## Regras de negócio já decididas
+- Todo mundo (inclusive menor) anexa foto segurando documento oficial com foto.
+- Menor (<18): ao informar a data de nascimento abrem nome do responsável, tipo (CPF/CNH) e número do
+  documento, e foto do responsável segurando o documento. Foto da autorização assinada é opcional.
+- Botões de cadastro ficam desabilitados até tudo obrigatório estar preenchido.
+- Tela de aprovação (admin e professor): miniaturas ampliáveis, dados, termo (ler termo) e caixinha
+  "Conferi..." que libera o Aprovar; sem foto/termo não dá para aprovar. Mesma conferência no lápis
+  do cadastro (Alunos e Professores).
+- Grau: o admin muda a qualquer hora (foto de certificado opcional + `grauHistorico`; zera a contagem
+  de faltas via `grauDesde`). O aluno só edita o próprio grau na janela de 7 dias liberada por unidade
+  (só na tela; a Karen vai confirmar com o mestre se mantém).
+- Limite de faltas (`src/faltas.js`, vigente desde 02/12/2026): Branco até Vermelho (e sem grau):
+  regular até 15, análise individual 16–20, acima de 20 ultrapassa. Vermelho ponta azul claro em
+  diante: 10 / 11–15 / acima de 15. Falta = dia com aula na unidade+período do aluno sem presença
+  dele; hoje não conta. Pop-up para o aluno a cada acesso a partir de 25/50/75/100% do limite.
+  Dashboard admin: KPI "Total de faltas" e rosca por faixa, com lista de quem está a partir de 75%.
+- Professores aprovados cadastram aluno (único jeito de a equipe cadastrar presencialmente), aprovam
+  e marcam presença da turma. Não apagam cadastro aprovado nem mudam grau.
+
+## Armadilhas conhecidas
+- Regras do Firestore nunca foram testadas em emulador: teste manual dos fluxos após mudar.
+- Upload pelo site do GitHub criou duplicatas (`Arquivo_1.jsx`) e deixou arquivos fora de `public/`.
+  Prefira git/Claude Code. Não deixe `_1` nem arquivos soltos.
+- `ModeSelect.jsx` é sobra da tela antiga e pode ser apagado.
+- `todayISO()` usa UTC; as datas de aula seguem essa mesma convenção.
+- Aluno consegue trocar o próprio período/unidade no perfil (afeta a contagem de faltas).
+- O CPF não prova identidade; professores veem CPF e documentos de todos; detecção de foto feita por
+  IA não é confiável.
+
+## Pendências
+- Decidir o tratamento de fotos suspeitas de IA (só câmera e/ou botão "invalidar presença").
+- Confirmar com o mestre: faltas só nos dias contratados? falta justificada/abono? aluno pode mudar
+  o próprio grau?
+- Restringir visibilidade de documentos de menores só ao mestre (opcional).
+- Marca "lançado pela equipe" em presença retroativa (opcional).
+- Limpar `cpfIndex` automaticamente ao apagar cadastro (o login no Auth continua manual).
