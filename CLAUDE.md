@@ -76,7 +76,9 @@ Arquivos estáticos (ícones, manifest) ficam em `public/` (na raiz do repositó
 - Regras do Firestore nunca foram testadas em emulador: teste manual dos fluxos após mudar.
 - Upload pelo site do GitHub criou duplicatas (`Arquivo_1.jsx`) e deixou arquivos fora de `public/`.
   Prefira git/Claude Code. Não deixe `_1` nem arquivos soltos.
-- `todayISO()` usa UTC; as datas de aula seguem essa mesma convenção.
+- Datas no horário de Brasília: `todayISO()`/`dataBrasilia()` em `src/theme.js` usam `America/Sao_Paulo`
+  (até 07/12/2026 era UTC, que virava o dia às 21h; aulas lançadas entre 21h e 0h antes disso podem
+  estar com a data do dia seguinte). Não usar `toISOString().slice(0,10)` para data do dia.
 - Aluno consegue trocar o próprio período/unidade no perfil (afeta a contagem de faltas).
 - O CPF não prova identidade; professores veem CPF e documentos de todos; detecção de foto feita por
   IA não é confiável.

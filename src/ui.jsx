@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { Camera, Loader2, X, FileText } from "lucide-react";
-import { C, TERMO_TEXTO, compressPhoto, calcularIdade, ehMenorDeIdade } from "./theme";
+import { C, TERMO_TEXTO, compressPhoto, calcularIdade, ehMenorDeIdade, FUSO } from "./theme";
 
 export function NavTab({ active, onClick, icon: Icon, children }) {
   return (
@@ -291,7 +291,7 @@ function TermoModal({ onClose }) {
 
 function dataHoraTermo(s) {
   const d = s?.termosAceitosEm?.toDate ? s.termosAceitosEm.toDate() : null;
-  return d ? d.toLocaleString("pt-BR", { day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit" }) : "";
+  return d ? d.toLocaleString("pt-BR", { timeZone: FUSO, day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit" }) : "";
 }
 
 // O que falta para o cadastro poder ser aprovado com segurança.
