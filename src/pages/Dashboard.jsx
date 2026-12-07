@@ -60,6 +60,8 @@ export default function Dashboard({ units, students, classes, attendance }) {
 
   const scopeAttendance = attendance.filter((a) => scopeClassIds.has(a.classId) && (!studentId || a.studentId === studentId));
 
+  // Alunos aprovados (sem professores), respeitando só o filtro de unidade.
+  const totalAlunos = alunos.filter((s) => (s.status || "aprovado") === "aprovado" && (!unitId || s.unitId === unitId)).length;
   const totalAulas = scopeClasses.length;
   const totalPresencas = scopeAttendance.length;
   const mediaPorAula = totalAulas ? (totalPresencas / totalAulas).toFixed(1) : "0";
@@ -326,7 +328,10 @@ export default function Dashboard({ units, students, classes, attendance }) {
             </div>
           </div>
 
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3">
+            <div className="col-span-2 sm:col-span-1">
+              <StatCard label="Total de alunos" value={totalAlunos} />
+            </div>
             <StatCard label="Total de aulas" value={totalAulas} />
             <StatCard label="Total de presenças" value={totalPresencas} />
             <StatCard label="Total de faltas" value={totalFaltas} />
