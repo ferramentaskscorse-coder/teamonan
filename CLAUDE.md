@@ -73,7 +73,9 @@ Arquivos estáticos (ícones, manifest) ficam em `public/` (na raiz do repositó
 - Sem presença retroativa pelo aluno: no "Marcar minha presença" só vale a data de hoje (Brasília);
   outra data mostra aviso para procurar o mestre Onan ou o professor. As regras também bloqueiam
   (`classes` create e `attendance` selfCheckIn exigem data == `hojeBrasilia()`, UTC-3 fixo). Equipe
-  (admin/professor) continua lançando retroativo.
+  (admin/professor) continua lançando retroativo, mas com data anterior a hoje aparece o campo
+  obrigatório "Justificativa" (`JustificativaRetroativa` em `src/ui.jsx`); a presença grava
+  `retroativo`, `justificativa`, `lancadoPorTipo/Nome/Uid` e a lista mostra a justificativa.
 - Professores aprovados cadastram aluno (único jeito de a equipe cadastrar presencialmente), aprovam
   e marcam presença da turma. Não apagam cadastro aprovado nem mudam grau.
 
@@ -93,6 +95,5 @@ Arquivos estáticos (ícones, manifest) ficam em `public/` (na raiz do repositó
 - Confirmar com o mestre: faltas só nos dias contratados? falta justificada/abono? aluno pode mudar
   o próprio grau?
 - Restringir visibilidade de documentos de menores só ao mestre (opcional).
-- Marca "lançado pela equipe" em presença retroativa (opcional).
 - Se o Brasil voltar a ter horário de verão, ajustar `hojeBrasilia()` em `firestore.rules` (UTC-3 fixo).
 - Limpar `cpfIndex` automaticamente ao apagar cadastro (o login no Auth continua manual).

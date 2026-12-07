@@ -1,9 +1,9 @@
 import { useState } from "react";
 import { collection, addDoc, deleteDoc, doc, serverTimestamp } from "firebase/firestore";
 import { Check, AlertTriangle } from "lucide-react";
-import { db } from "../firebase";
+import { db, auth } from "../firebase";
 import { C, PERIODS, fmtDate, todayISO } from "../theme";
-import { Select, FieldLabel, EmptyState, Modal } from "../ui";
+import { Select, FieldLabel, EmptyState, Modal, JustificativaRetroativa, MarcaRetroativa } from "../ui";
 
 export default function Presenca({ units, students, classes, attendance }) {
   const [selUnit, setSelUnit] = useState("");
@@ -12,9 +12,13 @@ export default function Presenca({ units, students, classes, attendance }) {
   const [selPeriod, setSelPeriod] = useState("");
   const [popup, setPopup] = useState(null);
   const [busy, setBusy] = useState(false);
+  const [justificativa, setJustificativa] = useState("");
 
   const professores = students.filter((s) => s.tipo === "professor");
   const ready = selUnit && selTeacher && selDate && selPeriod;
+  // data anterior a hoje = presença retroativa, que exige justificativa
+  const retroativa = !!selDate && selDate < todayISO();
+  const faltaJustificativa = retroativa && !justificativa.trim();
 
   const currentClass = classes.find(
     (c) => c.unitId === selUnit && c.period === selPeriod && c.teacherId === selTeacher && c.date === selDate
@@ -25,9 +29,9 @@ export default function Presenca({ units, students, classes, attendance }) {
     .filter((s) => s.unitId === selUnit)
     .sort((a, b) => a.name.localeCompare(b.name, "pt-BR"));
 
-  function isChecked(personId) {
-    if (!currentClass) return false;
-    return attendance.some((a) => a.classId === currentClass.id && a.studentId === personId);
+  function registroDe(personId) {
+    if (!currentClass) return null;
+    return attendance.find((a) => a.classId === currentClass.id && a.studentId === personId) || null;
   }
 
   async function toggleAttendance(personId, personName) {
@@ -61,6 +65,7 @@ export default function Presenca({ units, students, classes, attendance }) {
           return;
         }
       }
+      if (faltaJustificativa) return;
 
       let classId = currentClass?.id;
       if (!classId) {
@@ -77,6 +82,9 @@ export default function Presenca({ units, students, classes, attendance }) {
         studentId: personId,
         studentUid: students.find((s) => s.id === personId)?.uid || null,
         confirmedAt: serverTimestamp(),
+        ...(retroativa
+          ? { retroativo: true, justificativa: justificativa.trim(), lancadoPorTipo: "admin", lancadoPorNome: "admin", lancadoPorUid: auth.currentUser?.uid || null }
+          : {}),
       });
     } finally {
       setBusy(false);
@@ -129,6 +137,12 @@ export default function Presenca({ units, students, classes, attendance }) {
 
       {ready && roster.length === 0 && <EmptyState text="Nenhum aluno ou professor cadastrado nessa unidade ainda." />}
 
+      {ready && retroativa && (
+        <div className="mb-3">
+          <JustificativaRetroativa value={justificativa} onChange={setJustificativa} />
+        </div>
+      )}
+
       {ready && roster.length > 0 && (
         <div style={{ background: C.bgPanel, borderColor: C.line }} className="border rounded-md overflow-hidden">
           <div style={{ borderColor: C.lineSoft, color: C.textDim }} className="border-b px-4 py-2.5 flex items-center justify-between text-xs">
@@ -148,7 +162,8 @@ export default function Presenca({ units, students, classes, attendance }) {
             </thead>
             <tbody>
               {roster.map((p) => {
-                const checked = isChecked(p.id);
+                const registro = registroDe(p.id);
+                const checked = !!registro;
                 return (
                   <tr key={p.id} style={{ borderColor: C.lineSoft }} className="border-b last:border-0">
                     <td style={{ color: C.text }} className="px-4 py-2.5">
@@ -158,6 +173,7 @@ export default function Presenca({ units, students, classes, attendance }) {
                           (professor)
                         </span>
                       )}
+                      <MarcaRetroativa registro={registro} />
                     </td>
                     <td className="px-4 py-2.5">
                       <div className="flex justify-center">
@@ -166,7 +182,8 @@ export default function Presenca({ units, students, classes, attendance }) {
                           style={{ background: checked ? C.olive : "transparent", borderColor: checked ? C.olive : C.line }}
                           className="w-8 h-8 rounded-md border flex items-center justify-center disabled:opacity-50"
                           aria-label={`Marcar presença de ${p.name}`}
-                          disabled={busy}
+                          disabled={busy || (!checked && faltaJustificativa)}
+                          title={!checked && faltaJustificativa ? "Escreva a justificativa da presença retroativa" : undefined}
                         >
                           {checked && <Check size={16} color={C.text} />}
                         </button>
@@ -190,7 +207,7 @@ export default function Presenca({ units, students, classes, attendance }) {
               Presença já confirmada
             </div>
             <div style={{ color: C.textDim }} className="text-sm leading-relaxed">
-              {popup.personName} já foi marcado(a) presente hoje no período da {selPeriod.toLowerCase()}, com o professor{" "}
+              {popup.personName} já foi marcado(a) presente em {fmtDate(selDate)} no período da {selPeriod.toLowerCase()}, com o professor{" "}
               {popup.teacherName} ({popup.unitName}).
             </div>
             <button onClick={() => setPopup(null)} style={{ background: C.red, color: C.text }} className="mt-1 rounded-md px-4 py-2 text-sm font-semibold w-full">
