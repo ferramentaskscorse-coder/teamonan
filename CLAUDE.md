@@ -65,6 +65,10 @@ Arquivos estáticos (ícones, manifest) ficam em `public/` (na raiz do repositó
   `src/data.js`). O aviso some quando ela manda um cadastro novo. Sem e-mail (decisão da Karen).
 - Aba "Alunos e Professores" (admin) lista só aprovados (sem status conta como aprovado); pendentes
   ficam só na aba Aprovações.
+- Cadastro presencial (admin em "Alunos e Professores" e professor no cartão "Cadastrar aluno
+  presencialmente"): botão que abre a janela `CadastroPresencialModal` (`src/CadastroPresencial.jsx`)
+  com os mesmos campos/validações do autocadastro + "Preencher por voz"; entra aprovado; bloqueia
+  CPF que já está no `cpfIndex`. Editar (lápis) abre outra janela com o formulário de edição.
 - Professores aprovados cadastram aluno (único jeito de a equipe cadastrar presencialmente), aprovam
   e marcam presença da turma. Não apagam cadastro aprovado nem mudam grau.
 

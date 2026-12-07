@@ -4,6 +4,7 @@ import Papa from "papaparse";
 import * as XLSX from "xlsx";
 import { Plus, Trash2, Pencil, X, Mic, Upload, Loader2, AlertTriangle, Check, Clock, Camera } from "lucide-react";
 import { db, auth } from "../firebase";
+import { CadastroPresencialModal, JanelaFormulario } from "../CadastroPresencial";
 import { createStudent, updateStudent, deleteStudent, approveStudent, rejectStudent, splitStudent, PRIVATE_FIELDS } from "../data";
 import { C, PERIODS, GRAUS, tipoFromGrau, fmtDate, grauEdicaoLiberada, seteDiasAPartirDeHoje, calcularIdade, ehMenorDeIdade, compressPhoto, todayISO } from "../theme";
 import { Select, Modal, BlocoResponsavel, validarResponsavel, DocumentosConferencia, faltandoParaAprovar, RecusaModal } from "../ui";
@@ -548,6 +549,8 @@ function PeopleList({ units, students }) {
   const [editingId, setEditingId] = useState(null);
   const [busy, setBusy] = useState(false);
   const [importOpen, setImportOpen] = useState(false);
+  const [novoAberto, setNovoAberto] = useState(false);
+  const [sucesso, setSucesso] = useState("");
   const [formError, setFormError] = useState("");
   const [autorizacaoFoto, setAutorizacaoFoto] = useState(null);
   const [respDocFoto, setRespDocFoto] = useState(null);
@@ -656,7 +659,8 @@ function PeopleList({ units, students }) {
       payload.responsavelDocFoto = respDocFoto;
       payload.autorizacaoResponsavelFoto = autorizacaoFoto;
     }
-    if (editingId) {
+    // (esta tela só edita; cadastro novo é pelo botão "Cadastrar")
+    {
       // nova graduação: a contagem de faltas recomeça a partir de hoje
       if (grauMudou) payload.grauDesde = todayISO();
       await updateStudent(editingId, payload);
@@ -681,16 +685,6 @@ function PeopleList({ units, students }) {
           }
         }
       }
-    } else {
-      // cadastro feito pela própria equipe já entra aprovado — a aprovação
-      // é pra filtrar quem se autocadastra, não quem a equipe já digitou.
-      const newId = await createStudent({ ...payload, status: "aprovado" });
-      const cpfKey = payload.cpf.replace(/\D/g, "");
-      if (cpfKey) {
-        // marca esse CPF como "tem cadastro, mas ainda sem login" — é isso
-        // que permite a tela de login mostrar "Concluir cadastro" depois.
-        await setDoc(doc(db, "cpfIndex", cpfKey), { studentId: newId, authEmail: null });
-      }
     }
     resetForm();
     setBusy(false);
@@ -712,6 +706,7 @@ function PeopleList({ units, students }) {
     setRespDocFoto(s.responsavelDocFoto || null);
     setEditingId(s.id);
     setFormError("");
+    setSucesso("");
   }
 
   async function handleRemove(id) {
@@ -721,13 +716,44 @@ function PeopleList({ units, students }) {
 
   return (
     <div className="flex flex-col gap-3">
+      <div className="flex flex-col sm:flex-row gap-2">
+        <button
+          type="button"
+          onClick={() => {
+            resetForm();
+            setSucesso("");
+            setNovoAberto(true);
+          }}
+          disabled={units.length === 0}
+          style={{ background: C.red, color: C.text }}
+          className="rounded-md px-3 py-2 flex items-center justify-center gap-1.5 text-sm font-medium disabled:opacity-50 flex-1"
+        >
+          <Plus size={16} />
+          Cadastrar
+        </button>
+        <button
+          type="button"
+          onClick={() => setImportOpen(true)}
+          style={{ background: C.bgRaised, borderColor: C.line, color: C.textDim }}
+          className="border rounded-md px-3 py-2 flex items-center justify-center gap-1.5 text-sm font-medium"
+        >
+          <Upload size={16} />
+          Importar lote
+        </button>
+      </div>
+      {sucesso && (
+        <div style={{ color: C.oliveBright }} className="text-xs">
+          {sucesso}
+        </div>
+      )}
+      {novoAberto && (
+        <CadastroPresencialModal units={units} onClose={() => setNovoAberto(false)} onSaved={(nome) => setSucesso(`${nome} cadastrado(a) com sucesso.`)} />
+      )}
+
+      {editingId && (
+      <JanelaFormulario titulo="Editar cadastro" onClose={resetForm}>
       <form onSubmit={handleSubmit} className="flex flex-col gap-2">
-        {editingId && (
-          <div style={{ color: C.brass }} className="text-xs font-medium">
-            Editando cadastro — <button type="button" onClick={resetForm} style={{ color: C.textFaint }} className="underline underline-offset-2">cancelar</button>
-          </div>
-        )}
-        <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+        <div className="grid grid-cols-2 gap-2">
           <input
             value={form.name}
             onChange={(e) => setField("name", e.target.value)}
@@ -824,28 +850,23 @@ function PeopleList({ units, students }) {
           </div>
         )}
 
-        <div className="flex flex-col sm:flex-row gap-2">
+        <div className="flex gap-2">
+          <button type="button" onClick={resetForm} style={{ color: C.textFaint }} className="text-sm px-3">
+            Cancelar
+          </button>
           <button
             type="submit"
             disabled={busy}
             style={{ background: C.red, color: C.text }}
             className="rounded-md px-3 py-2 flex items-center justify-center gap-1.5 text-sm font-medium disabled:opacity-60 flex-1"
           >
-            {busy ? <Loader2 size={16} className="animate-spin" /> : <Plus size={16} />}
-            {editingId ? "Salvar alteração" : "Adicionar cadastro"}
-          </button>
-          <VoiceFillButton units={units} setForm={setForm} />
-          <button
-            type="button"
-            onClick={() => setImportOpen(true)}
-            style={{ background: C.bgRaised, borderColor: C.line, color: C.textDim }}
-            className="border rounded-md px-3 py-2 flex items-center justify-center gap-1.5 text-sm font-medium"
-          >
-            <Upload size={16} />
-            Importar lote
+            {busy ? <Loader2 size={16} className="animate-spin" /> : <Check size={16} />}
+            Salvar alteração
           </button>
         </div>
       </form>
+      </JanelaFormulario>
+      )}
 
       {units.length === 0 && (
         <div style={{ color: C.textFaint }} className="text-xs">
@@ -915,103 +936,6 @@ function PeopleList({ units, students }) {
 // Depende da Web Speech API (funciona bem no Chrome; navegadores sem suporte
 // mostram um aviso e o formulário continua preenchível na mão).
 // ---------------------------------------------------------------------------
-const VOICE_STEPS = [
-  { field: "name", label: "nome" },
-  { field: "cpf", label: "CPF" },
-  { field: "unitId", label: "unidade" },
-  { field: "periodo", label: "período" },
-];
-
-function VoiceFillButton({ units, setForm }) {
-  const [active, setActive] = useState(false);
-  const [stepIndex, setStepIndex] = useState(0);
-  const [unsupported, setUnsupported] = useState(false);
-  const recognitionRef = useRef(null);
-
-  function getRecognition() {
-    const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
-    if (!SpeechRecognition) return null;
-    const rec = new SpeechRecognition();
-    rec.lang = "pt-BR";
-    rec.continuous = false;
-    rec.interimResults = false;
-    rec.maxAlternatives = 1;
-    return rec;
-  }
-
-  function startSequence() {
-    const rec = getRecognition();
-    if (!rec) {
-      setUnsupported(true);
-      return;
-    }
-    setUnsupported(false);
-    setActive(true);
-    setStepIndex(0);
-    listenStep(rec, 0);
-  }
-
-  function listenStep(rec, idx) {
-    if (idx >= VOICE_STEPS.length) {
-      setActive(false);
-      return;
-    }
-    setStepIndex(idx);
-    rec.onresult = (event) => {
-      const transcript = event.results[0][0].transcript;
-      applyTranscript(VOICE_STEPS[idx].field, transcript);
-      setTimeout(() => {
-        const nextRec = getRecognition();
-        if (nextRec) listenStep(nextRec, idx + 1);
-        else setActive(false);
-      }, 400);
-    };
-    rec.onerror = () => setActive(false);
-    recognitionRef.current = rec;
-    rec.start();
-  }
-
-  function applyTranscript(field, transcript) {
-    if (field === "unitId") {
-      const match = units.find((u) => normalize(transcript).includes(normalize(u.name)) || normalize(u.name).includes(normalize(transcript)));
-      setForm((f) => ({ ...f, unitId: match ? match.id : f.unitId }));
-    } else if (field === "periodo") {
-      const match = PERIODS.find((p) => normalize(transcript).includes(normalize(p)));
-      setForm((f) => ({ ...f, periodo: match || f.periodo }));
-    } else {
-      setForm((f) => ({ ...f, [field]: transcript.trim() }));
-    }
-  }
-
-  function stopSequence() {
-    recognitionRef.current?.stop();
-    setActive(false);
-  }
-
-  return (
-    <div className="flex items-center gap-2">
-      <button
-        type="button"
-        onClick={active ? stopSequence : startSequence}
-        style={{
-          background: active ? C.red : C.bgRaised,
-          borderColor: active ? C.red : C.line,
-          color: active ? C.text : C.textDim,
-        }}
-        className="border rounded-md px-3 py-2 flex items-center justify-center gap-1.5 text-sm font-medium"
-      >
-        <Mic size={16} />
-        {active ? `Ouvindo ${VOICE_STEPS[stepIndex]?.label}...` : "Preencher por voz"}
-      </button>
-      {unsupported && (
-        <span style={{ color: C.textFaint }} className="text-xs">
-          Seu navegador não suporta reconhecimento de voz.
-        </span>
-      )}
-    </div>
-  );
-}
-
 // ---------------------------------------------------------------------------
 // Importação em lote — CSV ou XLSX com colunas: Nome, CPF, DataNascimento,
 // Unidade, Periodo, Grau (Tipo é derivado do Grau; menores de idade são
