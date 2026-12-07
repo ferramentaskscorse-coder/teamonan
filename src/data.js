@@ -104,3 +104,23 @@ export async function rejectStudent(s, motivo, por) {
   }
   await deleteStudent(s.id);
 }
+
+// O Mestre Onan usa a conta de admin (não tem cadastro de aluno/professor),
+// mas precisa aparecer como professor (grau Preto) nas listas de presença.
+// As aulas com ele ficam com teacherId = MESTRE_ID.
+export const MESTRE_ID = "mestre-onan";
+export const MESTRE = { id: MESTRE_ID, name: "Mestre Onan", tipo: "professor", grau: "Preto", status: "aprovado" };
+
+// Professores para escolher na presença: Mestre Onan primeiro, depois os
+// cadastrados (em ordem alfabética).
+export function professoresComMestre(students) {
+  const cadastrados = students
+    .filter((s) => s.tipo === "professor" && s.id !== MESTRE_ID)
+    .sort((a, b) => (a.name || "").localeCompare(b.name || "", "pt-BR"));
+  return [MESTRE, ...cadastrados];
+}
+
+export function nomeProfessor(teacherId, students) {
+  if (teacherId === MESTRE_ID) return MESTRE.name;
+  return students.find((s) => s.id === teacherId)?.name || "—";
+}

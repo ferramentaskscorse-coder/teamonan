@@ -1,5 +1,6 @@
 import { useState, useMemo } from "react";
 import { C, GRAUS, fmtDate, todayISO, somarDias, FUSO } from "../theme";
+import { professoresComMestre } from "../data";
 import { Select, EmptyState, StatCard, SectionTitle, TaxaBar } from "../ui";
 import { avisoFaltas, contarFaltas, limitesFaltas } from "../faltas";
 
@@ -42,7 +43,7 @@ export default function Dashboard({ units, students, classes, attendance }) {
   const [granularidade, setGranularidade] = useState("mes");
   const [showGranularidade, setShowGranularidade] = useState(false);
 
-  const professores = students.filter((s) => s.tipo === "professor");
+  const professores = professoresComMestre(students);
   const alunos = students.filter((s) => s.tipo !== "professor");
 
   const hasFilters = mesAno || unitId || teacherId || studentId;
