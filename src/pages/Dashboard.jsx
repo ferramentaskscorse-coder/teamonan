@@ -1,5 +1,5 @@
 import { useState, useMemo } from "react";
-import { C, GRAUS, fmtDate, todayISO } from "../theme";
+import { C, GRAUS, fmtDate, todayISO, somarDias, FUSO } from "../theme";
 import { Select, EmptyState, StatCard, SectionTitle, TaxaBar } from "../ui";
 import { avisoFaltas, contarFaltas, limitesFaltas } from "../faltas";
 
@@ -126,7 +126,7 @@ export default function Dashboard({ units, students, classes, attendance }) {
         const cls = classes.find((c) => c.id === a.classId);
         if (!cls) return null;
         const horaConfirmada = a.confirmedAt?.toDate
-          ? a.confirmedAt.toDate().toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })
+          ? a.confirmedAt.toDate().toLocaleTimeString("pt-BR", { timeZone: FUSO, hour: "2-digit", minute: "2-digit" })
           : null;
         return {
           id: a.id,
@@ -220,9 +220,7 @@ export default function Dashboard({ units, students, classes, attendance }) {
   // ---- Alunos sem aparecer há mais de 15 dias ----
   const DIAS_AUSENTE = 15;
   const ausentes = useMemo(() => {
-    const corte = new Date();
-    corte.setDate(corte.getDate() - DIAS_AUSENTE);
-    const corteISO = `${corte.getFullYear()}-${String(corte.getMonth() + 1).padStart(2, "0")}-${String(corte.getDate()).padStart(2, "0")}`;
+    const corteISO = somarDias(todayISO(), -DIAS_AUSENTE);
     const classById = new Map(classes.map((c) => [c.id, c]));
     const ultima = {};
     for (const a of attendance) {

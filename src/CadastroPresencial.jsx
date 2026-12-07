@@ -185,7 +185,8 @@ export function CadastroPresencialModal({ units, onClose, onSaved }) {
           onChange={setDocFoto}
           label="Foto da pessoa segurando um documento oficial com foto"
           trocarLabel="Trocar foto"
-          hint="Tire uma foto da pessoa segurando um documento oficial com foto (RG ou CNH), com o rosto e o documento bem visíveis."
+          hint="Tire uma foto da pessoa segurando o documento oficial com foto (RG ou CNH) próximo ao rosto, com o rosto e o documento bem visíveis."
+          ilustracao
         />
         <TermoAceite checked={aceite} onChange={setAceite} />
 

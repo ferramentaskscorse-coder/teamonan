@@ -6,7 +6,7 @@ import { Plus, Trash2, Pencil, X, Mic, Upload, Loader2, AlertTriangle, Check, Cl
 import { db, auth } from "../firebase";
 import { CadastroPresencialModal, JanelaFormulario } from "../CadastroPresencial";
 import { createStudent, updateStudent, deleteStudent, approveStudent, rejectStudent, splitStudent, PRIVATE_FIELDS } from "../data";
-import { C, PERIODS, GRAUS, tipoFromGrau, fmtDate, grauEdicaoLiberada, seteDiasAPartirDeHoje, calcularIdade, ehMenorDeIdade, compressPhoto, todayISO } from "../theme";
+import { C, PERIODS, GRAUS, tipoFromGrau, fmtDate, grauEdicaoLiberada, seteDiasAPartirDeHoje, calcularIdade, ehMenorDeIdade, compressPhoto, todayISO, dataBrasilia, FUSO } from "../theme";
 import { Select, Modal, BlocoResponsavel, validarResponsavel, DocumentosConferencia, faltandoParaAprovar, RecusaModal } from "../ui";
 
 function normalize(str) {
@@ -173,7 +173,7 @@ function Termos({ students }) {
             </div>
             <div style={{ color: C.oliveBright }} className="text-xs text-right shrink-0">
               {s.quando
-                ? `${fmtDate(s.quando.toISOString().slice(0, 10))} às ${s.quando.toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })}`
+                ? `${fmtDate(dataBrasilia(s.quando))} às ${s.quando.toLocaleTimeString("pt-BR", { timeZone: FUSO, hour: "2-digit", minute: "2-digit" })}`
                 : "—"}
             </div>
           </div>
@@ -824,7 +824,7 @@ function PeopleList({ units, students }) {
               <div key={h.id} style={{ color: C.textDim }} className="text-xs flex items-center gap-2">
                 {h.fotoUrl && <img src={h.fotoUrl} alt="Certificado" className="w-10 h-10 rounded object-cover shrink-0" />}
                 <span>
-                  {h.em?.toDate ? fmtDate(h.em.toDate().toISOString().slice(0, 10)) : "—"} · {h.de || "sem grau"} → {h.para || "sem grau"}
+                  {h.em?.toDate ? fmtDate(dataBrasilia(h.em.toDate())) : "—"} · {h.de || "sem grau"} → {h.para || "sem grau"}
                 </span>
               </div>
             ))}
@@ -906,9 +906,9 @@ function PeopleList({ units, students }) {
                 {s.termosAceitos
                   ? `Termo aceito${
                       s.termosAceitosEm?.toDate
-                        ? ` em ${fmtDate(s.termosAceitosEm.toDate().toISOString().slice(0, 10))} às ${s.termosAceitosEm
+                        ? ` em ${fmtDate(dataBrasilia(s.termosAceitosEm.toDate()))} às ${s.termosAceitosEm
                             .toDate()
-                            .toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })}`
+                            .toLocaleTimeString("pt-BR", { timeZone: FUSO, hour: "2-digit", minute: "2-digit" })}`
                         : ""
                     }`
                   : "Termo não aceito"}

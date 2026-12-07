@@ -27,6 +27,16 @@ service cloud.firestore {
     function isUnclaimed() {
       return resource.data.get('uid', null) == null || resource.data.get('uid', null) == '';
     }
+    // Data de hoje no horário de Brasília (UTC-3, sem horário de verão), como
+    // número AAAAMMDD, e a data "AAAA-MM-DD" de uma aula no mesmo formato.
+    function hojeBrasilia() {
+      let t = request.time - duration.value(3, 'h');
+      return t.year() * 10000 + t.month() * 100 + t.day();
+    }
+    function dataNum(iso) {
+      return int(iso.replace('-', ''));
+    }
+
     // Cadastro do próprio usuário, já aprovado.
     function approvedSelf(studentId) {
       let s = get(/databases/$(database)/documents/students/$(studentId)).data;
@@ -128,7 +138,9 @@ service cloud.firestore {
     // ---------- aulas ----------
     match /classes/{classId} {
       allow read: if signedIn();
-      allow create: if signedIn();
+      // aluno só abre aula do dia de hoje; a equipe pode lançar retroativo
+      allow create: if isStaff()
+        || (signedIn() && dataNum(request.resource.data.date) == hojeBrasilia());
       allow update, delete: if isAdmin();
     }
 
@@ -140,7 +152,9 @@ service cloud.firestore {
         || (signedIn()
             && request.resource.data.get('selfCheckIn', false) == true
             && request.resource.data.get('studentUid', null) == request.auth.uid
-            && approvedSelf(request.resource.data.studentId));
+            && approvedSelf(request.resource.data.studentId)
+            // sem presença retroativa: a aula tem que ser de hoje (Brasília)
+            && dataNum(get(/databases/$(database)/documents/classes/$(request.resource.data.classId)).data.date) == hojeBrasilia());
       allow delete: if isStaff();
       allow update: if isAdmin();
     }

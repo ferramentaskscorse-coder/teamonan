@@ -59,9 +59,23 @@ export function tipoFromGrau(grau) {
   return GRAUS_PROFESSOR.has(grau) ? "professor" : "aluno";
 }
 
-export function todayISO() {
-  const d = new Date();
+// Datas do sistema sempre no horário de Brasília (antes era UTC, que vira o
+// dia às 21h daqui). Devolve "AAAA-MM-DD" do instante informado.
+export const FUSO = "America/Sao_Paulo";
+export function dataBrasilia(instante = new Date()) {
+  // en-CA formata como AAAA-MM-DD
+  return new Intl.DateTimeFormat("en-CA", { timeZone: FUSO, year: "numeric", month: "2-digit", day: "2-digit" }).format(instante);
+}
+
+// Soma dias a uma data "AAAA-MM-DD" (conta feita em UTC, sem efeito de fuso).
+export function somarDias(iso, dias) {
+  const d = new Date(iso + "T00:00:00Z");
+  d.setUTCDate(d.getUTCDate() + dias);
   return d.toISOString().slice(0, 10);
+}
+
+export function todayISO() {
+  return dataBrasilia();
 }
 
 // Janela de 7 dias em que o próprio aluno pode alterar o grau, liberada
@@ -71,9 +85,7 @@ export function grauEdicaoLiberada(unit) {
 }
 
 export function seteDiasAPartirDeHoje() {
-  const d = new Date();
-  d.setDate(d.getDate() + 7);
-  return d.toISOString().slice(0, 10);
+  return somarDias(todayISO(), 7);
 }
 
 export function calcularIdade(dataNascimento) {

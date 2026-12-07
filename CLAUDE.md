@@ -44,7 +44,8 @@ Arquivos estáticos (ícones, manifest) ficam em `public/` (na raiz do repositó
   pela equipe entra `"aprovado"`.
 
 ## Regras de negócio já decididas
-- Todo mundo (inclusive menor) anexa foto segurando documento oficial com foto.
+- Todo mundo (inclusive menor) anexa foto segurando documento oficial com foto próximo ao rosto
+  (texto + desenho de exemplo `IlustracaoDocumento` em `src/ui.jsx`, via `FotoCampo ilustracao`).
 - Menor (<18): ao informar a data de nascimento abrem nome do responsável, tipo (CPF/CNH) e número do
   documento, e foto do responsável segurando o documento. Foto da autorização assinada é opcional.
 - Botões de cadastro ficam desabilitados até tudo obrigatório estar preenchido.
@@ -69,6 +70,10 @@ Arquivos estáticos (ícones, manifest) ficam em `public/` (na raiz do repositó
   presencialmente"): botão que abre a janela `CadastroPresencialModal` (`src/CadastroPresencial.jsx`)
   com os mesmos campos/validações do autocadastro + "Preencher por voz"; entra aprovado; bloqueia
   CPF que já está no `cpfIndex`. Editar (lápis) abre outra janela com o formulário de edição.
+- Sem presença retroativa pelo aluno: no "Marcar minha presença" só vale a data de hoje (Brasília);
+  outra data mostra aviso para procurar o mestre Onan ou o professor. As regras também bloqueiam
+  (`classes` create e `attendance` selfCheckIn exigem data == `hojeBrasilia()`, UTC-3 fixo). Equipe
+  (admin/professor) continua lançando retroativo.
 - Professores aprovados cadastram aluno (único jeito de a equipe cadastrar presencialmente), aprovam
   e marcam presença da turma. Não apagam cadastro aprovado nem mudam grau.
 
@@ -76,7 +81,9 @@ Arquivos estáticos (ícones, manifest) ficam em `public/` (na raiz do repositó
 - Regras do Firestore nunca foram testadas em emulador: teste manual dos fluxos após mudar.
 - Upload pelo site do GitHub criou duplicatas (`Arquivo_1.jsx`) e deixou arquivos fora de `public/`.
   Prefira git/Claude Code. Não deixe `_1` nem arquivos soltos.
-- `todayISO()` usa UTC; as datas de aula seguem essa mesma convenção.
+- Datas no horário de Brasília: `todayISO()`/`dataBrasilia()` em `src/theme.js` usam `America/Sao_Paulo`
+  (até 07/12/2026 era UTC, que virava o dia às 21h; aulas lançadas entre 21h e 0h antes disso podem
+  estar com a data do dia seguinte). Não usar `toISOString().slice(0,10)` para data do dia.
 - Aluno consegue trocar o próprio período/unidade no perfil (afeta a contagem de faltas).
 - O CPF não prova identidade; professores veem CPF e documentos de todos; detecção de foto feita por
   IA não é confiável.
@@ -87,4 +94,5 @@ Arquivos estáticos (ícones, manifest) ficam em `public/` (na raiz do repositó
   o próprio grau?
 - Restringir visibilidade de documentos de menores só ao mestre (opcional).
 - Marca "lançado pela equipe" em presença retroativa (opcional).
+- Se o Brasil voltar a ter horário de verão, ajustar `hojeBrasilia()` em `firestore.rules` (UTC-3 fixo).
 - Limpar `cpfIndex` automaticamente ao apagar cadastro (o login no Auth continua manual).
