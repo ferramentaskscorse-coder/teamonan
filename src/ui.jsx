@@ -141,8 +141,39 @@ export function TaxaBar({ taxa }) {
 }
 
 
+// Desenho de exemplo (só contorno): pessoa segurando o documento com foto
+// perto do rosto. Usado junto dos campos de foto com documento.
+export function IlustracaoDocumento({ size = 92 }) {
+  const traco = C.textDim;
+  return (
+    <svg viewBox="0 0 120 100" width={size} height={(size * 100) / 120} role="img" aria-label="Exemplo: pessoa segurando o documento com foto ao lado do rosto" className="shrink-0">
+      <g fill="none" stroke={traco} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+        {/* cabeça e ombros */}
+        <circle cx="46" cy="36" r="16" />
+        <path d="M14 99 C14 74 28 62 46 62 C58 62 66 67 71 74" />
+        {/* rosto */}
+        <path d="M40 34 v1 M52 34 v1" />
+        <path d="M41 43 q5 4 10 0" />
+        {/* braço subindo até o documento */}
+        <path d="M71 74 Q79 70 84 60" />
+      </g>
+      {/* documento */}
+      <g transform="rotate(-6 92 38)">
+        <rect x="70" y="22" width="44" height="30" rx="3" fill={C.bgRaised} stroke={C.brass} strokeWidth="2" />
+        <rect x="74" y="27" width="12" height="15" rx="1.5" fill="none" stroke={C.brass} strokeWidth="1.5" />
+        <circle cx="80" cy="32" r="2.6" fill="none" stroke={C.brass} strokeWidth="1.3" />
+        <path d="M76 40 q4 -4 8 0" fill="none" stroke={C.brass} strokeWidth="1.3" />
+        <path d="M90 29 h19 M90 34 h19 M90 39 h13 M75 47 h34" stroke={C.brass} strokeWidth="1.5" strokeLinecap="round" />
+      </g>
+      {/* mão segurando a borda do documento */}
+      <rect x="79" y="49" width="12" height="11" rx="4.5" fill={C.bgPanel} stroke={traco} strokeWidth="2" />
+    </svg>
+  );
+}
+
 // Campo de foto reutilizável (câmera/galeria -> imagem comprimida em data URL).
-export function FotoCampo({ value, onChange, label, trocarLabel, hint }) {
+// Com "ilustracao", mostra o desenho de exemplo ao lado da explicação.
+export function FotoCampo({ value, onChange, label, trocarLabel, hint, ilustracao }) {
   const [busy, setBusy] = useState(false);
   const [erro, setErro] = useState("");
   async function handle(e) {
@@ -159,9 +190,14 @@ export function FotoCampo({ value, onChange, label, trocarLabel, hint }) {
   }
   return (
     <div className="flex flex-col gap-1.5">
-      {hint && (
-        <div style={{ color: C.textFaint }} className="text-xs leading-relaxed">
-          {hint}
+      {(hint || ilustracao) && (
+        <div className="flex items-center gap-3">
+          {ilustracao && <IlustracaoDocumento />}
+          {hint && (
+            <div style={{ color: C.textFaint }} className="text-xs leading-relaxed">
+              {hint}
+            </div>
+          )}
         </div>
       )}
       <label
@@ -220,7 +256,14 @@ export function BlocoResponsavel({ form, setField, dataNascimento, autorizacaoFo
           className="border rounded-md px-3 py-2 text-sm outline-none"
         />
       </div>
-      <FotoCampo value={docFoto} onChange={setDocFoto} label="Foto do responsável segurando o documento" trocarLabel="Trocar foto do responsável" />
+      <FotoCampo
+        value={docFoto}
+        onChange={setDocFoto}
+        label="Foto do responsável segurando o documento"
+        trocarLabel="Trocar foto do responsável"
+        ilustracao
+        hint="O responsável tira uma foto segurando o documento oficial com foto (CPF ou CNH) próximo ao rosto, com o rosto e o documento bem visíveis."
+      />
       <FotoCampo value={autorizacaoFoto} onChange={setAutorizacaoFoto} label="Foto da autorização assinada (opcional)" trocarLabel="Trocar foto da autorização" />
     </div>
   );

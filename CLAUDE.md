@@ -44,7 +44,8 @@ Arquivos estáticos (ícones, manifest) ficam em `public/` (na raiz do repositó
   pela equipe entra `"aprovado"`.
 
 ## Regras de negócio já decididas
-- Todo mundo (inclusive menor) anexa foto segurando documento oficial com foto.
+- Todo mundo (inclusive menor) anexa foto segurando documento oficial com foto próximo ao rosto
+  (texto + desenho de exemplo `IlustracaoDocumento` em `src/ui.jsx`, via `FotoCampo ilustracao`).
 - Menor (<18): ao informar a data de nascimento abrem nome do responsável, tipo (CPF/CNH) e número do
   documento, e foto do responsável segurando o documento. Foto da autorização assinada é opcional.
 - Botões de cadastro ficam desabilitados até tudo obrigatório estar preenchido.

@@ -358,7 +358,7 @@ function CompleteCadastro({ units, onLogout, recusa }) {
           />
         </div>
 
-        <FotoCampo value={docFoto} onChange={setDocFoto} label="Foto sua segurando um documento oficial com foto" trocarLabel="Trocar foto" hint="Tire uma foto sua segurando um documento oficial com foto (RG ou CNH), com o rosto e o documento bem visíveis." />
+        <FotoCampo value={docFoto} onChange={setDocFoto} label="Foto sua segurando um documento oficial com foto" trocarLabel="Trocar foto" hint="Tire uma foto segurando seu documento oficial com foto (RG ou CNH) próximo ao rosto, com o rosto e o documento bem visíveis." ilustracao />
         <TermoAceite checked={aceite} onChange={setAceite} />
 
         {error && (

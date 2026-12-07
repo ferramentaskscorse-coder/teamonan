@@ -461,7 +461,7 @@ export default function AlunoAuth({ onBack }) {
               />
             </div>
             {claimDataNascimento && (
-              <FotoCampo value={claimDocFoto} onChange={setClaimDocFoto} label="Foto sua segurando um documento oficial com foto" trocarLabel="Trocar foto" hint="Tire uma foto sua segurando um documento oficial com foto (RG ou CNH), com o rosto e o documento bem visíveis." />
+              <FotoCampo value={claimDocFoto} onChange={setClaimDocFoto} label="Foto sua segurando um documento oficial com foto" trocarLabel="Trocar foto" hint="Tire uma foto segurando seu documento oficial com foto (RG ou CNH) próximo ao rosto, com o rosto e o documento bem visíveis." ilustracao />
             )}
             {claimMenor && (
               <div style={{ color: C.textFaint }} className="text-xs leading-relaxed">
@@ -582,7 +582,7 @@ export default function AlunoAuth({ onBack }) {
                     className="border rounded-md px-3 py-2 text-sm outline-none w-full"
                   />
                 </div>
-                <FotoCampo value={docFoto} onChange={setDocFoto} label="Foto sua segurando um documento oficial com foto" trocarLabel="Trocar foto" hint="Tire uma foto sua segurando um documento oficial com foto (RG ou CNH), com o rosto e o documento bem visíveis." />
+                <FotoCampo value={docFoto} onChange={setDocFoto} label="Foto sua segurando um documento oficial com foto" trocarLabel="Trocar foto" hint="Tire uma foto segurando seu documento oficial com foto (RG ou CNH) próximo ao rosto, com o rosto e o documento bem visíveis." ilustracao />
                 <TermoAceite checked={signupAceite} onChange={setSignupAceite} />
                 {error && (
                   <div style={{ color: C.red }} className="text-xs">
