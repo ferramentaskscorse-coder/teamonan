@@ -70,6 +70,10 @@ Arquivos estáticos (ícones, manifest) ficam em `public/` (na raiz do repositó
   presencialmente"): botão que abre a janela `CadastroPresencialModal` (`src/CadastroPresencial.jsx`)
   com os mesmos campos/validações do autocadastro + "Preencher por voz"; entra aprovado; bloqueia
   CPF que já está no `cpfIndex`. Editar (lápis) abre outra janela com o formulário de edição.
+- Sem presença retroativa pelo aluno: no "Marcar minha presença" só vale a data de hoje (Brasília);
+  outra data mostra aviso para procurar o mestre Onan ou o professor. As regras também bloqueiam
+  (`classes` create e `attendance` selfCheckIn exigem data == `hojeBrasilia()`, UTC-3 fixo). Equipe
+  (admin/professor) continua lançando retroativo.
 - Professores aprovados cadastram aluno (único jeito de a equipe cadastrar presencialmente), aprovam
   e marcam presença da turma. Não apagam cadastro aprovado nem mudam grau.
 
@@ -90,4 +94,5 @@ Arquivos estáticos (ícones, manifest) ficam em `public/` (na raiz do repositó
   o próprio grau?
 - Restringir visibilidade de documentos de menores só ao mestre (opcional).
 - Marca "lançado pela equipe" em presença retroativa (opcional).
+- Se o Brasil voltar a ter horário de verão, ajustar `hojeBrasilia()` em `firestore.rules` (UTC-3 fixo).
 - Limpar `cpfIndex` automaticamente ao apagar cadastro (o login no Auth continua manual).

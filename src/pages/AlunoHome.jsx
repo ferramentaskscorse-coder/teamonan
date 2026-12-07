@@ -2,7 +2,7 @@ import { useState, useEffect } from "react";
 import { collection, onSnapshot, addDoc, updateDoc, deleteDoc, doc, setDoc, query, where, serverTimestamp } from "firebase/firestore";
 import { Camera, Check, LogOut, Pencil, AlertTriangle, Loader2, Users, Clock, X } from "lucide-react";
 import { db, auth, logoutAny, setCpfIndex, getMyRole } from "../firebase";
-import { createStudent, approveStudent, rejectStudent, mergeStudents } from "../data";
+import { createStudent, approveStudent, rejectStudent, mergeStudents, NOME_MESTRE } from "../data";
 import { C, PERIODS, GRAUS, tipoFromGrau, fmtDate, todayISO, grauEdicaoLiberada, calcularIdade, ehMenorDeIdade, compressPhoto } from "../theme";
 import { Select, FieldLabel, Modal, TermoAceite, FotoCampo, BlocoResponsavel, validarResponsavel, DocumentosConferencia, faltandoParaAprovar, RecusaModal } from "../ui";
 import { avisoFaltas, contarFaltas } from "../faltas";
@@ -775,8 +775,18 @@ function CheckInCard({ me, units, professores, classes, attendance }) {
     setCompressing(false);
   }
 
+  const hoje = todayISO();
+  const teacherName = professores.find((p) => p.id === teacherId)?.name || "";
+
   async function handleConfirm() {
     if (!ready || busy || alreadyMarked) return;
+
+    // O aluno só marca presença no dia da aula. Presença de outro dia, só com
+    // o mestre ou o professor (eles lançam pela tela da equipe).
+    if (date !== hoje) {
+      setPopup({ dataInvalida: date < hoje ? "passada" : "futura" });
+      return;
+    }
 
     const conflict = attendance.find((a) => {
       if (a.studentId !== me.id) return false;
@@ -838,6 +848,7 @@ function CheckInCard({ me, units, professores, classes, attendance }) {
             type="date"
             value={date}
             onChange={(e) => setDate(e.target.value)}
+            max={hoje}
             style={{
               background: C.bgRaised,
               borderColor: C.line,
@@ -856,6 +867,16 @@ function CheckInCard({ me, units, professores, classes, attendance }) {
           <Select value={periodo} onChange={setPeriodo} placeholder="Período" options={PERIODS.map((p) => ({ value: p, label: p }))} />
         </div>
       </div>
+
+      {date && date !== hoje && !alreadyMarked && (
+        <div style={{ background: C.bgRaised, borderColor: C.brass, color: C.brass }} className="border rounded-md p-3 text-xs leading-relaxed flex items-start gap-2">
+          <AlertTriangle size={14} className="shrink-0 mt-0.5" />
+          <span>
+            Só dá para marcar presença no dia da aula ({fmtDate(hoje)}). Para uma aula de outro dia, procure o {NOME_MESTRE}
+            {teacherName ? ` ou o professor ${teacherName}` : " ou o seu professor"}.
+          </span>
+        </div>
+      )}
 
       {alreadyMarked ? (
         <div style={{ background: C.bgRaised, color: C.oliveBright }} className="rounded-md p-3 text-sm flex items-center gap-2">
@@ -906,6 +927,17 @@ function CheckInCard({ me, units, professores, classes, attendance }) {
               <div style={{ color: C.textDim }} className="text-sm">
                 Não consegui enviar sua presença agora. Tente de novo.
               </div>
+            ) : popup.dataInvalida ? (
+              <>
+                <div style={{ color: C.text }} className="font-semibold">
+                  {popup.dataInvalida === "passada" ? "Não é possível marcar presença retroativa" : "Ainda não é o dia dessa aula"}
+                </div>
+                <div style={{ color: C.textDim }} className="text-sm leading-relaxed">
+                  Você só pode marcar presença no dia da aula ({fmtDate(hoje)}).
+                  {popup.dataInvalida === "passada" &&
+                    ` Se você treinou nesse dia e esqueceu de marcar, procure o ${NOME_MESTRE}${teacherName ? ` ou o professor ${teacherName}` : " ou o seu professor"} para lançar a presença.`}
+                </div>
+              </>
             ) : (
               <>
                 <div style={{ color: C.text }} className="font-semibold">
