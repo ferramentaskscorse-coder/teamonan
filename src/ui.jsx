@@ -505,3 +505,36 @@ export function RecusaModal({ nome, onConfirm, onClose }) {
     </Modal>
   );
 }
+
+// Campo que aparece quando a equipe lança presença em data anterior a hoje.
+export function JustificativaRetroativa({ value, onChange }) {
+  return (
+    <label style={{ background: C.bgRaised, borderColor: C.brass }} className="border rounded-md p-3 flex flex-col gap-1.5">
+      <span style={{ color: C.brass }} className="text-xs font-semibold">
+        Presença retroativa: escreva a justificativa
+      </span>
+      <textarea
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+        rows={2}
+        maxLength={300}
+        placeholder="Ex.: o aluno treinou, mas esqueceu de marcar presença no dia."
+        style={{ background: C.bgPanel, borderColor: C.line, color: C.text }}
+        className="border rounded-md px-3 py-2 text-sm resize-none outline-none"
+      />
+      <span style={{ color: C.textFaint }} className="text-xs">
+        Obrigatória para marcar presença em data anterior a hoje. Fica gravada junto com a presença.
+      </span>
+    </label>
+  );
+}
+
+// Linha pequena embaixo do nome quando a presença foi lançada como retroativa.
+export function MarcaRetroativa({ registro }) {
+  if (!registro?.retroativo) return null;
+  return (
+    <div style={{ color: C.textFaint }} className="text-xs mt-0.5 break-words">
+      Retroativa{registro.lancadoPorNome ? ` (por ${registro.lancadoPorNome})` : ""}: {registro.justificativa}
+    </div>
+  );
+}

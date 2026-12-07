@@ -4,7 +4,7 @@ import { Camera, Check, LogOut, Pencil, AlertTriangle, Loader2, Users, Clock, X 
 import { db, auth, logoutAny, setCpfIndex, getMyRole } from "../firebase";
 import { createStudent, approveStudent, rejectStudent, mergeStudents, NOME_MESTRE } from "../data";
 import { C, PERIODS, GRAUS, tipoFromGrau, fmtDate, todayISO, grauEdicaoLiberada, calcularIdade, ehMenorDeIdade, compressPhoto } from "../theme";
-import { Select, FieldLabel, Modal, TermoAceite, FotoCampo, BlocoResponsavel, validarResponsavel, DocumentosConferencia, faltandoParaAprovar, RecusaModal } from "../ui";
+import { Select, FieldLabel, Modal, TermoAceite, FotoCampo, BlocoResponsavel, validarResponsavel, DocumentosConferencia, faltandoParaAprovar, RecusaModal, JustificativaRetroativa, MarcaRetroativa } from "../ui";
 import { avisoFaltas, contarFaltas } from "../faltas";
 import { CadastroPresencialModal } from "../CadastroPresencial";
 import logo from "../assets/logo.jpg";
@@ -589,14 +589,18 @@ function TurmaCard({ me, units, students, classes, attendance }) {
   const [periodo, setPeriodo] = useState("");
   const [popup, setPopup] = useState(null);
   const [busy, setBusy] = useState(false);
+  const [justificativa, setJustificativa] = useState("");
 
   const ready = unitId && date && periodo;
+  // data anterior a hoje = presença retroativa, que exige justificativa
+  const retroativa = !!date && date < todayISO();
+  const faltaJustificativa = retroativa && !justificativa.trim();
   const currentClass = classes.find((c) => c.unitId === unitId && c.period === periodo && c.teacherId === me.id && c.date === date);
   const roster = students.filter((s) => s.unitId === unitId).sort((a, b) => a.name.localeCompare(b.name, "pt-BR"));
 
-  function isChecked(personId) {
-    if (!currentClass) return false;
-    return attendance.some((a) => a.classId === currentClass.id && a.studentId === personId);
+  function registroDe(personId) {
+    if (!currentClass) return null;
+    return attendance.find((a) => a.classId === currentClass.id && a.studentId === personId) || null;
   }
 
   async function toggleAttendance(personId, personName) {
@@ -628,6 +632,7 @@ function TurmaCard({ me, units, students, classes, attendance }) {
           return;
         }
       }
+      if (faltaJustificativa) return;
       let classId = currentClass?.id;
       if (!classId) {
         const ref1 = await addDoc(collection(db, "classes"), { unitId, period: periodo, teacherId: me.id, date });
@@ -638,6 +643,9 @@ function TurmaCard({ me, units, students, classes, attendance }) {
         studentId: personId,
         studentUid: students.find((s) => s.id === personId)?.uid || null,
         confirmedAt: serverTimestamp(),
+        ...(retroativa
+          ? { retroativo: true, justificativa: justificativa.trim(), lancadoPorTipo: "professor", lancadoPorNome: me.name || "", lancadoPorUid: auth.currentUser?.uid || null }
+          : {}),
       });
     } finally {
       setBusy(false);
@@ -686,6 +694,8 @@ function TurmaCard({ me, units, students, classes, attendance }) {
         </div>
       )}
 
+      {ready && retroativa && <JustificativaRetroativa value={justificativa} onChange={setJustificativa} />}
+
       {ready && roster.length > 0 && (
         <div style={{ borderColor: C.line }} className="border rounded-md overflow-hidden">
           <div style={{ borderColor: C.lineSoft, color: C.textDim }} className="border-b px-3 py-2 flex items-center justify-between text-xs">
@@ -697,22 +707,25 @@ function TurmaCard({ me, units, students, classes, attendance }) {
             </span>
           </div>
           {roster.map((p) => {
-            const checked = isChecked(p.id);
+            const registro = registroDe(p.id);
+            const checked = !!registro;
             return (
               <div key={p.id} style={{ borderColor: C.lineSoft }} className="border-b last:border-0 flex items-center justify-between px-3 py-2">
-                <span style={{ color: C.text }} className="text-sm">
+                <div style={{ color: C.text }} className="text-sm min-w-0">
                   {p.name}
                   {p.tipo === "professor" && (
                     <span style={{ color: C.brass }} className="text-xs ml-2">
                       (professor)
                     </span>
                   )}
-                </span>
+                  <MarcaRetroativa registro={registro} />
+                </div>
                 <button
                   onClick={() => toggleAttendance(p.id, p.name)}
-                  disabled={busy}
+                  disabled={busy || (!checked && faltaJustificativa)}
+                  title={!checked && faltaJustificativa ? "Escreva a justificativa da presença retroativa" : undefined}
                   style={{ background: checked ? C.olive : "transparent", borderColor: checked ? C.olive : C.line }}
-                  className="w-7 h-7 rounded-md border flex items-center justify-center disabled:opacity-50"
+                  className="w-7 h-7 rounded-md border flex items-center justify-center disabled:opacity-50 shrink-0"
                 >
                   {checked && <Check size={14} color={C.text} />}
                 </button>
@@ -732,7 +745,7 @@ function TurmaCard({ me, units, students, classes, attendance }) {
               Presença já confirmada
             </div>
             <div style={{ color: C.textDim }} className="text-sm leading-relaxed">
-              {popup.personName} já foi marcado(a) presente hoje no período da {periodo.toLowerCase()}, com o professor{" "}
+              {popup.personName} já foi marcado(a) presente em {fmtDate(date)} no período da {periodo.toLowerCase()}, com o professor{" "}
               {popup.teacherName} ({popup.unitName}).
             </div>
             <button onClick={() => setPopup(null)} style={{ background: C.red, color: C.text }} className="mt-1 rounded-md px-4 py-2 text-sm font-semibold w-full">
