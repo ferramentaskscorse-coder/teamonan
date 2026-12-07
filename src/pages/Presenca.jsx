@@ -2,6 +2,7 @@ import { useState } from "react";
 import { collection, addDoc, deleteDoc, doc, serverTimestamp } from "firebase/firestore";
 import { Check, AlertTriangle } from "lucide-react";
 import { db, auth } from "../firebase";
+import { professoresComMestre, nomeProfessor } from "../data";
 import { C, PERIODS, fmtDate, todayISO } from "../theme";
 import { Select, FieldLabel, EmptyState, Modal, JustificativaRetroativa, MarcaRetroativa } from "../ui";
 
@@ -14,7 +15,7 @@ export default function Presenca({ units, students, classes, attendance }) {
   const [busy, setBusy] = useState(false);
   const [justificativa, setJustificativa] = useState("");
 
-  const professores = students.filter((s) => s.tipo === "professor");
+  const professores = professoresComMestre(students);
   const ready = selUnit && selTeacher && selDate && selPeriod;
   // data anterior a hoje = presença retroativa, que exige justificativa
   const retroativa = !!selDate && selDate < todayISO();
@@ -49,7 +50,7 @@ export default function Presenca({ units, students, classes, attendance }) {
 
     if (conflict) {
       const cls = classes.find((c) => c.id === conflict.classId);
-      const teacherName = students.find((s) => s.id === cls.teacherId)?.name || "—";
+      const teacherName = nomeProfessor(cls.teacherId, students);
       const unitName = units.find((u) => u.id === cls.unitId)?.name || "—";
       setPopup({ personName, teacherName, unitName });
       return;

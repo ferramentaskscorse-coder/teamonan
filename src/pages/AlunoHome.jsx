@@ -2,7 +2,7 @@ import { useState, useEffect } from "react";
 import { collection, onSnapshot, addDoc, updateDoc, deleteDoc, doc, setDoc, query, where, serverTimestamp } from "firebase/firestore";
 import { Camera, Check, LogOut, Pencil, AlertTriangle, Loader2, Users, Clock, X } from "lucide-react";
 import { db, auth, logoutAny, setCpfIndex, getMyRole } from "../firebase";
-import { createStudent, approveStudent, rejectStudent, mergeStudents, NOME_MESTRE } from "../data";
+import { createStudent, approveStudent, rejectStudent, mergeStudents, NOME_MESTRE, professoresComMestre, nomeProfessor } from "../data";
 import { C, PERIODS, GRAUS, tipoFromGrau, fmtDate, todayISO, grauEdicaoLiberada, calcularIdade, ehMenorDeIdade, compressPhoto } from "../theme";
 import { Select, FieldLabel, Modal, TermoAceite, FotoCampo, BlocoResponsavel, validarResponsavel, DocumentosConferencia, faltandoParaAprovar, RecusaModal, JustificativaRetroativa, MarcaRetroativa } from "../ui";
 import { avisoFaltas, contarFaltas } from "../faltas";
@@ -64,7 +64,7 @@ export default function AlunoHome({ onBack }) {
   }, [uid]);
 
   const me = students.find((s) => s.uid === uid);
-  const professores = students.filter((s) => s.tipo === "professor");
+  const professores = professoresComMestre(students);
   const studentsCompletos = isStaffUser ? mergeStudents(students, studentsPriv) : students;
 
   // Aviso de limite de faltas: aparece toda vez que o aluno abre o app,
@@ -616,7 +616,7 @@ function TurmaCard({ me, units, students, classes, attendance }) {
     });
     if (conflict) {
       const cls = classes.find((c) => c.id === conflict.classId);
-      const teacherName = students.find((s) => s.id === cls.teacherId)?.name || "—";
+      const teacherName = nomeProfessor(cls.teacherId, students);
       const unitName = units.find((u) => u.id === cls.unitId)?.name || "—";
       setPopup({ personName, teacherName, unitName });
       return;
