@@ -5,7 +5,7 @@ import * as XLSX from "xlsx";
 import { Plus, Trash2, Pencil, X, Mic, Upload, Loader2, AlertTriangle, Check, Clock, Camera } from "lucide-react";
 import { db, auth } from "../firebase";
 import { CadastroPresencialModal, JanelaFormulario } from "../CadastroPresencial";
-import { createStudent, updateStudent, deleteStudent, approveStudent, rejectStudent, splitStudent, PRIVATE_FIELDS } from "../data";
+import { createStudent, updateStudent, deleteStudent, approveStudent, rejectStudent, splitStudent, PRIVATE_FIELDS, nomeProfessor } from "../data";
 import { C, PERIODS, GRAUS, tipoFromGrau, fmtDate, grauEdicaoLiberada, seteDiasAPartirDeHoje, calcularIdade, ehMenorDeIdade, compressPhoto, todayISO, dataBrasilia, FUSO } from "../theme";
 import { Select, Modal, BlocoResponsavel, validarResponsavel, DocumentosConferencia, faltandoParaAprovar, RecusaModal } from "../ui";
 
@@ -51,7 +51,7 @@ export default function Cadastros({ units, students, roles = [] }) {
       {tab === "pessoas" && <PeopleList units={units} students={students} />}
       {tab === "aprovacoes" && <Aprovacoes students={students} units={units} />}
       {tab === "termos" && <Termos students={students} />}
-      {isDev && tab === "manutencao" && <Manutencao students={students} roles={roles} />}
+      {isDev && tab === "manutencao" && <Manutencao students={students} units={units} roles={roles} />}
     </div>
   );
 }
@@ -304,7 +304,7 @@ function UnitList({ units }) {
   );
 }
 
-function Manutencao({ students, roles = [] }) {
+function Manutencao({ students, units = [], roles = [] }) {
   const [migrando, setMigrando] = useState(false);
   const [migracaoResultado, setMigracaoResultado] = useState("");
   const [confirmZerar, setConfirmZerar] = useState(false);
@@ -367,6 +367,86 @@ function Manutencao({ students, roles = [] }) {
     setMigrando(false);
   }
 
+  // ---- presenças duplicadas: 1 presença por dia por pessoa ----
+  // Agrupa por pessoa + data (aulas a partir de DUPLICADAS_DESDE), mantém a
+  // primeira presença registrada (confirmedAt mais antigo) e apaga as outras.
+  // Aulas que ficarem sem nenhuma presença também são apagadas, senão contariam
+  // como "dia com aula" para as faltas dos outros alunos da turma.
+  const DUPLICADAS_DESDE = "2026-12-06";
+  const [dupBusy, setDupBusy] = useState(false);
+  const [dupPlano, setDupPlano] = useState(null); // { grupos, apagar, aulasVazias }
+  const [dupResultado, setDupResultado] = useState("");
+
+  async function verificarDuplicadas() {
+    setDupBusy(true);
+    setDupResultado("");
+    setDupPlano(null);
+    try {
+      const [classesSnap, attendanceSnap] = await Promise.all([getDocs(collection(db, "classes")), getDocs(collection(db, "attendance"))]);
+      const aulas = new Map(classesSnap.docs.map((d) => [d.id, { id: d.id, ...d.data() }]));
+      const porPessoaDia = new Map();
+      for (const d of attendanceSnap.docs) {
+        const a = { id: d.id, ...d.data() };
+        const aula = aulas.get(a.classId);
+        if (!aula || !aula.date || aula.date < DUPLICADAS_DESDE) continue;
+        const chave = `${a.studentId}|${aula.date}`;
+        if (!porPessoaDia.has(chave)) porPessoaDia.set(chave, []);
+        porPessoaDia.get(chave).push({ ...a, aula });
+      }
+      const tempo = (a) => (a.confirmedAt?.toMillis ? a.confirmedAt.toMillis() : Number.MAX_SAFE_INTEGER);
+      const grupos = [];
+      const apagar = [];
+      for (const lista of porPessoaDia.values()) {
+        if (lista.length < 2) continue;
+        lista.sort((x, y) => tempo(x) - tempo(y));
+        const [fica, ...sai] = lista;
+        grupos.push({
+          nome: students.find((st) => st.id === fica.studentId)?.name || "(cadastro apagado)",
+          data: fica.aula.date,
+          fica,
+          sai,
+        });
+        apagar.push(...sai);
+      }
+      // aulas que ficariam vazias depois de apagar as duplicadas
+      const idsApagar = new Set(apagar.map((a) => a.id));
+      const restantesPorAula = new Map();
+      for (const d of attendanceSnap.docs) {
+        if (idsApagar.has(d.id)) continue;
+        const cid = d.data().classId;
+        restantesPorAula.set(cid, (restantesPorAula.get(cid) || 0) + 1);
+      }
+      const aulasVazias = [...new Set(apagar.map((a) => a.classId))].filter((cid) => !restantesPorAula.get(cid));
+      grupos.sort((a, b) => a.data.localeCompare(b.data) || a.nome.localeCompare(b.nome, "pt-BR"));
+      setDupPlano({ grupos, apagar, aulasVazias });
+    } catch (e) {
+      console.error(e);
+      setDupResultado("Deu erro: " + (e.message || e));
+    }
+    setDupBusy(false);
+  }
+
+  async function apagarDuplicadas() {
+    if (!dupPlano) return;
+    setDupBusy(true);
+    try {
+      for (const a of dupPlano.apagar) await deleteDoc(doc(db, "attendance", a.id));
+      for (const cid of dupPlano.aulasVazias) await deleteDoc(doc(db, "classes", cid));
+      setDupResultado(
+        `Pronto: ${dupPlano.apagar.length} presença(s) duplicada(s) apagada(s)` +
+          (dupPlano.aulasVazias.length ? ` e ${dupPlano.aulasVazias.length} aula(s) que ficaram sem ninguém.` : ".")
+      );
+      setDupPlano(null);
+    } catch (e) {
+      console.error(e);
+      setDupResultado("Deu erro: " + (e.message || e));
+    }
+    setDupBusy(false);
+  }
+
+  const nomeUnidade = (id) => units.find((u) => u.id === id)?.name || "—";
+  const descreverAula = (aula) => `${aula.period} · ${nomeProfessor(aula.teacherId, students)} · ${nomeUnidade(aula.unitId)}`;
+
   async function zerarPresencas() {
     setZerando(true);
     setConfirmZerar(false);
@@ -399,6 +479,69 @@ function Manutencao({ students, roles = [] }) {
         {migracaoResultado && (
           <div style={{ color: C.oliveBright }} className="text-xs">
             {migracaoResultado}
+          </div>
+        )}
+      </div>
+
+      <div style={{ background: C.bgPanel, borderColor: C.line }} className="border rounded-md p-4 flex flex-col gap-3">
+        <div style={{ color: C.text }} className="font-semibold text-sm">
+          Presenças duplicadas no mesmo dia
+        </div>
+        <div style={{ color: C.textDim }} className="text-xs leading-relaxed">
+          Procura quem tem mais de 1 presença no mesmo dia, desde {fmtDate(DUPLICADAS_DESDE)}. Fica só a primeira presença
+          registrada; as outras são apagadas. Aulas que ficarem sem ninguém também são apagadas. Primeiro clique em "Verificar" para
+          ver a lista; nada é apagado antes de você confirmar.
+        </div>
+        <button
+          onClick={verificarDuplicadas}
+          disabled={dupBusy}
+          style={{ background: C.bgRaised, borderColor: C.line, color: C.textDim }}
+          className="border rounded-md py-2 text-sm font-medium disabled:opacity-60"
+        >
+          {dupBusy && !dupPlano ? "Verificando..." : "Verificar presenças duplicadas"}
+        </button>
+        {dupPlano && dupPlano.grupos.length === 0 && (
+          <div style={{ color: C.oliveBright }} className="text-xs">
+            Nenhuma presença duplicada encontrada. Está tudo certo.
+          </div>
+        )}
+        {dupPlano && dupPlano.grupos.length > 0 && (
+          <div className="flex flex-col gap-2">
+            <div style={{ color: C.text }} className="text-xs">
+              {dupPlano.grupos.length} pessoa(s)/dia com presença duplicada · {dupPlano.apagar.length} presença(s) a apagar
+              {dupPlano.aulasVazias.length ? ` · ${dupPlano.aulasVazias.length} aula(s) ficariam vazias e serão apagadas` : ""}
+            </div>
+            <div className="flex flex-col gap-2 max-h-80 overflow-y-auto">
+              {dupPlano.grupos.map((g) => (
+                <div key={g.fica.id} style={{ background: C.bgRaised, borderColor: C.line }} className="border rounded-md p-2 text-xs leading-relaxed">
+                  <div style={{ color: C.text }} className="font-semibold">
+                    {g.nome} · {fmtDate(g.data)}
+                  </div>
+                  <div style={{ color: C.oliveBright }}>Fica: {descreverAula(g.fica.aula)}</div>
+                  {g.sai.map((a) => (
+                    <div key={a.id} style={{ color: C.red }}>
+                      Sai: {descreverAula(a.aula)}
+                    </div>
+                  ))}
+                </div>
+              ))}
+            </div>
+            <button
+              onClick={apagarDuplicadas}
+              disabled={dupBusy}
+              style={{ background: C.red, color: C.text }}
+              className="rounded-md py-2 text-sm font-semibold disabled:opacity-60"
+            >
+              {dupBusy ? "Apagando..." : `Apagar ${dupPlano.apagar.length} presença(s) duplicada(s)`}
+            </button>
+            <button onClick={() => setDupPlano(null)} style={{ color: C.textFaint }} className="text-xs underline underline-offset-2">
+              Cancelar
+            </button>
+          </div>
+        )}
+        {dupResultado && (
+          <div style={{ color: C.oliveBright }} className="text-xs">
+            {dupResultado}
           </div>
         )}
       </div>
