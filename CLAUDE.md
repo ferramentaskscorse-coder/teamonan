@@ -60,6 +60,10 @@ Arquivos estáticos (ícones, manifest) ficam em `public/` (na raiz do repositó
   diante: 10 / 11–15 / acima de 15. Falta = dia com aula na unidade+período do aluno sem presença
   dele; hoje não conta. Pop-up para o aluno a cada acesso a partir de 25/50/75/100% do limite.
   Dashboard admin: KPI "Total de alunos" (aprovados, sem professores, filtra só por unidade), KPI "Total de faltas" e rosca por faixa, com lista de quem está a partir de 75%.
+  Frequência no Dashboard (tabelas por aluno, por unidade e por professor): dias distintos com aula na
+  unidade+período da pessoa (várias turmas no mesmo dia = 1) e quantos desses ela esteve presente.
+  Professor conta presente se deu aula ou treinou; Mestre Onan fica sem frequência. Gráfico de linha
+  "Presenças por dia" (padrão: dia) e, com professor no filtro, a lista "Onde X deu aula".
 - Recusa de cadastro (admin e professor): abre a janela "Motivo da recusa" (campo opcional). O motivo
   fica em `recusas/{uid}` e a pessoa vê ao entrar de novo, com o pedido para procurar quem recusou
   (professor pelo nome/unidade; admin aparece como "mestre Onan", constante `NOME_MESTRE` em
