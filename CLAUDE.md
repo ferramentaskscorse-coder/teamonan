@@ -20,6 +20,9 @@ Push em `main` → GitHub Actions (`.github/workflows/deploy.yml`) faz build com
 **As regras do Firestore (`firestore.rules`) NÃO sobem no deploy**: a Karen cola no console
 (Firestore → Regras → Publicar). Sempre avise quando mudar o arquivo de regras.
 Arquivos estáticos (ícones, manifest) ficam em `public/` (na raiz do repositório!).
+Cache: `firebase.json` manda `no-cache` no index.html/rotas e cache longo só nos `.js/.css` com hash
+(`/assets/`), para celular pegar a versão nova logo após o deploy. Quem ficou com versão velha antes
+disso: fechar o app/aba e abrir de novo (ou limpar dados do site no Chrome).
 
 ## Modelo de acesso
 - `teamonan.com.br` → login de aluno/professor (CPF + senha; e-mail sintético `<cpf>@teamonan.app`

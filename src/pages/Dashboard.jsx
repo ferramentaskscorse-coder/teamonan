@@ -1,6 +1,6 @@
 import { useState, useMemo } from "react";
-import { C, GRAUS, fmtDate, todayISO, somarDias, FUSO } from "../theme";
-import { professoresComMestre, MESTRE } from "../data";
+import { C, GRAUS, PERIODS, fmtDate, todayISO, somarDias, FUSO } from "../theme";
+import { professoresComMestre, MESTRE, nomeProfessor } from "../data";
 import { Select, EmptyState, StatCard, SectionTitle, TaxaBar } from "../ui";
 import { avisoFaltas, contarFaltas, limitesFaltas } from "../faltas";
 
@@ -330,11 +330,19 @@ export default function Dashboard({ units, students, classes, attendance }) {
       .map((u) => {
         const aulasU = aulasHoje.filter((c) => c.unitId === u.id);
         const idsU = new Set(aulasU.map((c) => c.id));
-        return { id: u.id, name: u.name, aulas: aulasU.length, presencas: presHoje.filter((a) => idsU.has(a.classId)).length };
+        const turmas = aulasU
+          .map((c) => ({
+            id: c.id,
+            period: c.period,
+            teacherName: nomeProfessor(c.teacherId, students),
+            presencas: presHoje.filter((a) => a.classId === c.id).length,
+          }))
+          .sort((a, b) => PERIODS.indexOf(a.period) - PERIODS.indexOf(b.period) || a.teacherName.localeCompare(b.teacherName, "pt-BR"));
+        return { id: u.id, name: u.name, aulas: aulasU.length, presencas: presHoje.filter((a) => idsU.has(a.classId)).length, turmas };
       })
       .filter((u) => u.aulas > 0);
     return { aulas: aulasHoje.length, presencas: presHoje.length, porUnid };
-  }, [classes, attendance, units, unitId, hoje]);
+  }, [classes, attendance, units, unitId, hoje, students]);
 
   // ---- Alunos sem aparecer há mais de 15 dias ----
   const DIAS_AUSENTE = 15;
@@ -437,6 +445,11 @@ export default function Dashboard({ units, students, classes, attendance }) {
                     {hojeResumo.porUnid.map((u) => (
                       <div key={u.id}>
                         {u.name}: {u.aulas} aula(s), {u.presencas} presença(s)
+                        {u.turmas.map((t) => (
+                          <div key={t.id} style={{ color: C.textFaint }} className="text-xs pl-3">
+                            {t.period} · {t.teacherName}: {t.presencas} presença(s)
+                          </div>
+                        ))}
                       </div>
                     ))}
                   </div>
