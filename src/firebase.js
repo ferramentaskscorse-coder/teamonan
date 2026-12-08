@@ -1,5 +1,5 @@
 import { initializeApp } from "firebase/app";
-import { getFirestore, doc, getDoc, setDoc, writeBatch, serverTimestamp } from "firebase/firestore";
+import { getFirestore, doc, getDoc, setDoc, writeBatch, serverTimestamp, deleteField } from "firebase/firestore";
 import {
   getAuth,
   onAuthStateChanged,
@@ -7,7 +7,7 @@ import {
   createUserWithEmailAndPassword,
   signInWithEmailAndPassword,
   sendPasswordResetEmail,
-  updateEmail,
+  verifyBeforeUpdateEmail,
 } from "firebase/auth";
 
 // Todas essas chaves vêm do arquivo .env (veja .env.example).
@@ -90,15 +90,38 @@ export async function getCpfIndexEntry(cpf) {
   return snap.exists() ? snap.data() : null;
 }
 
-async function resolveAuthEmail(cpf) {
-  const entry = await getCpfIndexEntry(cpf);
-  return entry?.authEmail || null;
-}
-
 export async function loginAluno(cpf, senha) {
   // contas criadas antes de existir o índice caem no e-mail sintético direto
-  const authEmail = (await resolveAuthEmail(cpf)) || cpfToEmail(cpf);
-  return signInWithEmailAndPassword(auth, authEmail, senha);
+  const entry = await getCpfIndexEntry(cpf);
+  const principal = entry?.authEmail || cpfToEmail(cpf);
+  let cred;
+  try {
+    cred = await signInWithEmailAndPassword(auth, principal, senha);
+  } catch (e) {
+    // a pessoa pode ter confirmado o e-mail de recuperação: aí o login passou a ser ele
+    if (!entry?.emailPendente || entry.emailPendente === principal) throw e;
+    cred = await signInWithEmailAndPassword(auth, entry.emailPendente, senha);
+  }
+  // e-mail de login mudou (confirmou o e-mail de recuperação): atualiza o índice
+  if (entry && cred.user.email && cred.user.email !== entry.authEmail) {
+    await setDoc(
+      doc(db, "cpfIndex", cpfDigits(cpf)),
+      { authEmail: cred.user.email, uid: cred.user.uid, emailPendente: deleteField() },
+      { merge: true }
+    ).catch(() => {});
+  }
+  return cred;
+}
+
+// E-mail de recuperação: o Firebase manda um link de confirmação para o
+// e-mail informado, e ele só vira o e-mail da conta depois do clique (troca
+// direta é bloqueada pela proteção do Firebase). Enquanto isso, o índice
+// guarda o e-mail como "emailPendente" para o login e o "esqueci a senha".
+export async function pedirEmailRecuperacao(user, email, cpf) {
+  await verifyBeforeUpdateEmail(user, email.trim());
+  await setDoc(doc(db, "cpfIndex", cpfDigits(cpf)), { emailPendente: email.trim() }, { merge: true }).catch((e) =>
+    console.error("Falha ao guardar o e-mail pendente no índice", e)
+  );
 }
 
 // "Concluir cadastro" — para quem já tem um registro em students (feito
@@ -107,15 +130,7 @@ export async function loginAluno(cpf, senha) {
 export async function claimExistingStudent(studentId, cpf, senha, recoveryEmail, dataNascimento, docFoto) {
   const cred = await signUpAluno(cpf, senha);
   const uid = cred.user.uid;
-  let authEmail = cpfToEmail(cpf);
-  if (recoveryEmail) {
-    try {
-      await updateEmail(cred.user, recoveryEmail);
-      authEmail = recoveryEmail;
-    } catch (e) {
-      // segue com o e-mail sintético se não conseguir trocar
-    }
-  }
+  const authEmail = cpfToEmail(cpf);
   try {
     const batch = writeBatch(db);
     batch.update(doc(db, "students", studentId), { uid });
@@ -131,6 +146,10 @@ export async function claimExistingStudent(studentId, cpf, senha, recoveryEmail,
     await cred.user.delete().catch(() => {});
     throw e;
   }
+  if (recoveryEmail) {
+    // se falhar (ex.: e-mail já usado em outra conta), dá para tentar de novo pelo perfil
+    await pedirEmailRecuperacao(cred.user, recoveryEmail, cpf).catch((e) => console.error("Falha ao pedir confirmação do e-mail", e));
+  }
   return cred;
 }
 
@@ -139,12 +158,13 @@ export async function claimExistingStudent(studentId, cpf, senha, recoveryEmail,
 // mas sem e-mail de recuperação salvo" — nos dois casos a orientação para
 // quem esqueceu a senha é a mesma: falar com a equipe.
 export async function requestPasswordReset(cpf) {
-  const authEmail = await resolveAuthEmail(cpf);
-  if (!authEmail || authEmail.endsWith("@teamonan.app")) {
-    return { hasRealEmail: false };
-  }
-  await sendPasswordResetEmail(auth, authEmail);
-  return { hasRealEmail: true };
+  const entry = await getCpfIndexEntry(cpf);
+  const real = (e) => !!e && !e.endsWith("@teamonan.app");
+  const destinos = [...new Set([entry?.authEmail, entry?.emailPendente].filter(real))];
+  if (destinos.length === 0) return { hasRealEmail: false };
+  for (const e of destinos) await sendPasswordResetEmail(auth, e).catch(() => {});
+  // só "pendente": o link só chega se a pessoa já confirmou o e-mail
+  return { hasRealEmail: true, pendente: !real(entry?.authEmail) };
 }
 
 export function logoutAny() {

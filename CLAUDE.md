@@ -79,6 +79,15 @@ Arquivos estáticos (ícones, manifest) ficam em `public/` (na raiz do repositó
 - Mestre Onan = conta de admin (sem cadastro em `students`), grau Preto. Aparece fixo e em primeiro
   nas listas de professor da presença (aluno, admin, filtro do Dashboard) via `professoresComMestre()`
   em `src/data.js`; aulas com ele têm `teacherId = "mestre-onan"` (`MESTRE_ID`). Não vem pré-selecionado.
+- E-mail de recuperação: troca direta (`updateEmail`) é bloqueada pela proteção de enumeração do
+  Firebase, então usa `verifyBeforeUpdateEmail` (`pedirEmailRecuperacao` em `src/firebase.js`): manda
+  link de confirmação e guarda `cpfIndex.emailPendente`. Login tenta `authEmail` e depois
+  `emailPendente` e sincroniza o índice; "Esqueci a senha" manda para os dois. Perfil do aluno tem o
+  cartão "E-mail de recuperação de senha" para incluir/trocar.
+- Esqueceu a senha sem e-mail: admin abre o lápis → "Liberar novo login" (zera `uid` do cadastro e
+  `cpfIndex.authEmail`; tira o role de professor). Karen apaga o login antigo no console
+  (Authentication → Users) e a pessoa entra com o CPF → "Concluir cadastro". Professor: depois que ele
+  concluir, abrir o lápis e salvar recria o acesso de professor.
 - Professores aprovados cadastram aluno (único jeito de a equipe cadastrar presencialmente), aprovam
   e marcam presença da turma. Não apagam cadastro aprovado nem mudam grau.
 

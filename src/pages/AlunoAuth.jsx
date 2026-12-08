@@ -1,7 +1,6 @@
 import { useState, useEffect } from "react";
 import { collection, onSnapshot, serverTimestamp } from "firebase/firestore";
-import { updateEmail } from "firebase/auth";
-import { signUpAluno, loginAluno, setCpfIndex, requestPasswordReset, cpfToEmail, getCpfIndexEntry, claimExistingStudent, db } from "../firebase";
+import { signUpAluno, loginAluno, setCpfIndex, requestPasswordReset, cpfToEmail, getCpfIndexEntry, claimExistingStudent, pedirEmailRecuperacao, db } from "../firebase";
 import { createStudent } from "../data";
 import { C, PERIODS, GRAUS, tipoFromGrau, ehMenorDeIdade } from "../theme";
 import { Select, FieldLabel, TermoAceite, FotoCampo, BlocoResponsavel, validarResponsavel } from "../ui";
@@ -119,7 +118,7 @@ export default function AlunoAuth({ onBack }) {
       await claimExistingStudent(claimStudentId, claimCpf, claimSenha, claimEmail.trim() || null, claimDataNascimento, claimDocFoto);
     } catch (err) {
       if (err.code === "auth/email-already-in-use") {
-        setError('Esse CPF já tem uma senha criada. Use a opção "Entrar".');
+        setError('Esse CPF ainda tem um login antigo. Tente "Entrar" com a sua senha; se não lembrar, peça para a equipe apagar o login antigo e tente de novo.');
       } else if (err.code === "permission-denied" || /permission/i.test(err.message || "")) {
         setError("Não foi possível concluir: confira se a data de nascimento é a mesma informada no seu pré-cadastro.");
       } else {
@@ -150,6 +149,10 @@ export default function AlunoAuth({ onBack }) {
       const result = await requestPasswordReset(forgotCpf);
       if (!result.hasRealEmail) {
         setError("Esse cadastro não tem e-mail de recuperação salvo. Peça para a equipe te ajudar a trocar a senha.");
+      } else if (result.pendente) {
+        setInfo(
+          "Se você já confirmou o seu e-mail de recuperação (pelo link que enviamos no cadastro), o link para trocar a senha chega nele. Se não confirmou, peça ajuda à equipe."
+        );
       } else {
         setInfo("Enviamos um link de recuperação para o e-mail cadastrado.");
       }
@@ -250,17 +253,9 @@ export default function AlunoAuth({ onBack }) {
       const cred = await signUpAluno(signupCpf, senha);
       const uid = cred.user.uid;
 
-      // se a pessoa informou um e-mail de verdade, ele vira o e-mail da conta
-      // (necessário para "esqueci minha senha" funcionar de verdade)
-      let authEmail = cpfToEmail(signupCpf);
-      if (recoveryEmail.trim()) {
-        try {
-          await updateEmail(cred.user, recoveryEmail.trim());
-          authEmail = recoveryEmail.trim();
-        } catch (e) {
-          // se não conseguir (ex: e-mail já usado em outra conta), segue com o sintético
-        }
-      }
+      // o e-mail de recuperação só passa a valer depois que a pessoa clica no
+      // link de confirmação (pedido logo depois de salvar o índice, abaixo)
+      const authEmail = cpfToEmail(signupCpf);
 
       // Autocadastro novo: fica pendente até um professor ou administrador aprovar.
       await createStudent({
@@ -292,8 +287,9 @@ export default function AlunoAuth({ onBack }) {
       // foi criado com sucesso acima — por isso fica isolado num try próprio.
       try {
         await setCpfIndex(signupCpf, authEmail, uid);
+        if (recoveryEmail.trim()) await pedirEmailRecuperacao(cred.user, recoveryEmail, signupCpf);
       } catch (e) {
-        console.error("Falha ao salvar cpfIndex (login por CPF pode não funcionar ainda):", e);
+        console.error("Falha ao salvar cpfIndex ou pedir confirmação do e-mail:", e);
       }
     } catch (err) {
       if (err.code === "auth/email-already-in-use") {
@@ -459,6 +455,9 @@ export default function AlunoAuth({ onBack }) {
                 style={{ background: C.bgRaised, borderColor: C.line, color: C.text }}
                 className="border rounded-md px-3 py-2 text-sm outline-none w-full"
               />
+              <div style={{ color: C.textFaint }} className="text-xs mt-1">
+                Vamos mandar um link de confirmação para esse e-mail. Clique nele para poder recuperar a senha depois.
+              </div>
             </div>
             {claimDataNascimento && (
               <FotoCampo value={claimDocFoto} onChange={setClaimDocFoto} label="Foto sua segurando um documento oficial com foto" trocarLabel="Trocar foto" hint="Tire uma foto segurando seu documento oficial com foto (RG ou CNH) próximo ao rosto, com o rosto e o documento bem visíveis." ilustracao />
@@ -581,6 +580,9 @@ export default function AlunoAuth({ onBack }) {
                     style={{ background: C.bgRaised, borderColor: C.line, color: C.text }}
                     className="border rounded-md px-3 py-2 text-sm outline-none w-full"
                   />
+                  <div style={{ color: C.textFaint }} className="text-xs mt-1">
+                    Vamos mandar um link de confirmação para esse e-mail. Clique nele para poder recuperar a senha depois.
+                  </div>
                 </div>
                 <FotoCampo value={docFoto} onChange={setDocFoto} label="Foto sua segurando um documento oficial com foto" trocarLabel="Trocar foto" hint="Tire uma foto segurando seu documento oficial com foto (RG ou CNH) próximo ao rosto, com o rosto e o documento bem visíveis." ilustracao />
                 <TermoAceite checked={signupAceite} onChange={setSignupAceite} />
