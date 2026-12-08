@@ -35,11 +35,11 @@ export default function AlunoHome({ onBack }) {
       ? collection(db, "attendance")
       : query(collection(db, "attendance"), where("studentUid", "==", uid));
     const unsubs = [
-      onSnapshot(collection(db, "units"), (s) => setUnits(mapDocs(s)), onErr("units")),
+      onSnapshot(collection(db, "units"), (s) => setUnits(mapDocs(s).sort((a, b) => (a.name || "").localeCompare(b.name || "", "pt-BR"))), onErr("units")),
       onSnapshot(
         collection(db, "students"),
         (s) => {
-          setStudents(mapDocs(s));
+          setStudents(mapDocs(s).sort((a, b) => (a.name || "").localeCompare(b.name || "", "pt-BR")));
           setStudentsLoaded(true);
         },
         onErr("students")
