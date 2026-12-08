@@ -55,43 +55,78 @@ function frequenciaDe(pessoa, aulas, diasPresente) {
 
 const CORES_UNIDADES = ["#7C8F58", "#BB8C43", "#5B8DB8", "#C0679A", "#D9772B", "#8A7FD1"];
 
-// Rosca única: cada unidade é uma fatia proporcional aos alunos presentes dela;
-// o cinza é quem faltou. O centro mostra a frequência geral.
+// Rosca única: cada unidade é uma fatia do tamanho dos alunos esperados dela;
+// a parte forte são os presentes e a parte apagada, quem faltou. Passando o
+// mouse (ou tocando) aparece "Unidade: X% (presentes de esperados)".
 function RoscaHoje({ porUnid, taxa, presentes, esperados }) {
+  const [tip, setTip] = useState(null);
   const r = 38;
   const circ = 2 * Math.PI * r;
   let acumulado = 0;
+  function mostrar(e, u) {
+    const box = e.currentTarget.ownerSVGElement.parentNode.getBoundingClientRect();
+    setTip({
+      x: e.clientX - box.left,
+      y: e.clientY - box.top,
+      texto: `${u.name}: ${u.taxa}%`,
+      detalhe: `${u.presentes} de ${u.esperados} aluno(s)`,
+    });
+  }
+  const arco = (key, len, cor, opacidade, u) => {
+    const el = (
+      <circle
+        key={key}
+        cx="50"
+        cy="50"
+        r={r}
+        fill="none"
+        stroke={cor}
+        strokeOpacity={opacidade}
+        strokeWidth="14"
+        strokeDasharray={`${len} ${circ - len}`}
+        strokeDashoffset={-acumulado}
+        transform="rotate(-90 50 50)"
+        style={{ cursor: "pointer" }}
+        onMouseEnter={(e) => mostrar(e, u)}
+        onMouseMove={(e) => mostrar(e, u)}
+        onClick={(e) => mostrar(e, u)}
+      />
+    );
+    acumulado += len;
+    return el;
+  };
   return (
-    <svg viewBox="0 0 100 100" className="w-36 h-36 shrink-0" role="img" aria-label={`Frequência de hoje: ${taxa}%`}>
-      <circle cx="50" cy="50" r={r} fill="none" stroke={C.lineSoft} strokeWidth="14" />
-      {esperados > 0 &&
-        porUnid.map((u, i) => {
-          if (!u.presentes) return null;
-          const len = (u.presentes / esperados) * circ;
-          const el = (
-            <circle
-              key={u.id}
-              cx="50"
-              cy="50"
-              r={r}
-              fill="none"
-              stroke={CORES_UNIDADES[i % CORES_UNIDADES.length]}
-              strokeWidth="14"
-              strokeDasharray={`${len} ${circ - len}`}
-              strokeDashoffset={-acumulado}
-              transform="rotate(-90 50 50)"
-            />
-          );
-          acumulado += len;
-          return el;
-        })}
-      <text x="50" y="50" textAnchor="middle" fill={C.text} fontSize="16" fontWeight="700">
-        {taxa}%
-      </text>
-      <text x="50" y="62" textAnchor="middle" fill={C.textFaint} fontSize="7">
-        {presentes} de {esperados}
-      </text>
-    </svg>
+    <div className="relative shrink-0">
+      <svg viewBox="0 0 100 100" className="w-44 h-44" role="img" aria-label={`Frequência de hoje: ${taxa}%`} onMouseLeave={() => setTip(null)}>
+        <circle cx="50" cy="50" r={r} fill="none" stroke={C.lineSoft} strokeWidth="14" onMouseEnter={() => setTip(null)} />
+        <circle cx="50" cy="50" r={r - 7} fill="transparent" onMouseEnter={() => setTip(null)} />
+        {esperados > 0 &&
+          porUnid.map((u, i) => {
+            const cor = CORES_UNIDADES[i % CORES_UNIDADES.length];
+            const lenPres = (u.presentes / esperados) * circ;
+            const lenAus = ((u.esperados - u.presentes) / esperados) * circ;
+            return [
+              lenPres > 0 ? arco(`${u.id}-p`, lenPres, cor, 1, u) : null,
+              lenAus > 0 ? arco(`${u.id}-a`, lenAus, cor, 0.25, u) : null,
+            ];
+          })}
+        <text x="50" y="50" textAnchor="middle" fill={C.text} fontSize="16" fontWeight="700" pointerEvents="none">
+          {taxa}%
+        </text>
+        <text x="50" y="62" textAnchor="middle" fill={C.textFaint} fontSize="7" pointerEvents="none">
+          {presentes} de {esperados}
+        </text>
+      </svg>
+      {tip && (
+        <div
+          style={{ left: tip.x + 12, top: tip.y + 12, background: C.bgRaised, borderColor: C.line, color: C.text }}
+          className="absolute z-10 border rounded-md px-2 py-1 text-xs whitespace-nowrap pointer-events-none shadow-lg"
+        >
+          <div className="font-semibold">{tip.texto}</div>
+          <div style={{ color: C.textFaint }}>{tip.detalhe}</div>
+        </div>
+      )}
+    </div>
   );
 }
 
@@ -598,32 +633,10 @@ export default function Dashboard({ units, students, classes, attendance }) {
                     Nenhuma aula registrada hoje nesse recorte.
                   </div>
                 ) : (
-                  <div className="flex flex-col sm:flex-row items-center gap-4">
+                  <div className="flex flex-col items-center gap-2">
                     <RoscaHoje porUnid={hojeResumo.porUnid} taxa={hojeResumo.taxa} presentes={hojeResumo.presentes} esperados={hojeResumo.esperados} />
-                    <div className="flex flex-col gap-2 text-sm w-full">
-                      {hojeResumo.porUnid.map((u, i) => (
-                        <div key={u.id}>
-                          <div className="flex items-center gap-2">
-                            <span style={{ background: CORES_UNIDADES[i % CORES_UNIDADES.length] }} className="w-3 h-3 rounded-sm shrink-0" />
-                            <span style={{ color: C.textDim }} className="flex-1">
-                              {u.name}
-                            </span>
-                            <span style={{ color: C.text }} className="font-semibold tabular-nums text-xs">
-                              {u.presentes} de {u.esperados} · {u.taxa}%
-                            </span>
-                          </div>
-                          <details className="text-xs pl-5">
-                            <summary style={{ color: C.textFaint }} className="cursor-pointer">
-                              {u.presencas} presença(s) no total · ver turmas
-                            </summary>
-                            {u.turmas.map((t) => (
-                              <div key={t.id} style={{ color: C.textFaint }}>
-                                {t.period} · {t.teacherName}: {t.presencas}
-                              </div>
-                            ))}
-                          </details>
-                        </div>
-                      ))}
+                    <div style={{ color: C.textFaint }} className="text-xs">
+                      Passe o mouse (ou toque) em uma cor para ver a unidade.
                     </div>
                   </div>
                 )}
@@ -725,7 +738,7 @@ export default function Dashboard({ units, students, classes, attendance }) {
 
           </div>
           <div style={{ color: C.textFaint }} className="text-xs -mt-3">
-            Frequência de hoje = alunos cadastrados na unidade (no período que teve aula hoje) que marcaram presença hoje; o cinza é
+            Frequência de hoje = alunos cadastrados na unidade (no período que teve aula hoje) que marcaram presença hoje; a parte apagada de cada cor é
             quem ainda não veio. Faltas = dia com aula na unidade e período do aluno sem presença dele, desde 02/12/2026 ou desde a última
             mudança de grau (é um total acumulado: não muda com o filtro de mês nem de professor).
           </div>

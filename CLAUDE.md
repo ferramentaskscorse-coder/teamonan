@@ -70,7 +70,8 @@ disso: fechar o app/aba e abrir de novo (ou limpar dados do site no Chrome).
   Com unidade no filtro, a tabela por aluno inclui quem treinou nela sendo de outra unidade ("treinou aqui",
   só presenças, sem frequência). Filtro de período: aulas desse período e alunos com esse período no cadastro.
   Todos os gráficos respeitam todos os filtros (exceto faltas, que são acumuladas: não mudam com mês/professor).
-  "Frequência de hoje": rosca única (fatia por unidade = alunos da unidade presentes; cinza = ausentes),
+  "Frequência de hoje": rosca única sem legenda (fatia por unidade do tamanho dos esperados; forte = presentes,
+  apagado = ausentes; mouse/toque mostra "Unidade: X%"),
   lado a lado com "Limite de faltas para graduação".
   Tabela por aluno: Presenças = dias com aula dele em que esteve presente; "+N em outra turma" = extras.
   Aluno no filtro: "Total de aulas" = dias com aula na unidade+período dele; lista "Dias com aula" com
