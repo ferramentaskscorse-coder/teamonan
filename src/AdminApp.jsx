@@ -45,7 +45,7 @@ export default function AdminApp({ onBack }) {
   useEffect(() => {
     if (!authed) return;
     const unsubs = [
-      watch("units", setUnits),
+      watch("units", (lista) => setUnits([...lista].sort((a, b) => (a.name || "").localeCompare(b.name || "", "pt-BR")))),
       watch("students", setStudentsPub),
       watch("studentsPrivate", setStudentsPriv),
       watch("roles", setRoles),
@@ -55,7 +55,11 @@ export default function AdminApp({ onBack }) {
     return () => unsubs.forEach((u) => u());
   }, [authed]);
 
-  const students = useMemo(() => mergeStudents(studentsPub, studentsPriv), [studentsPub, studentsPriv]);
+  // ordem alfabética para todas as listas e filtros
+  const students = useMemo(
+    () => mergeStudents(studentsPub, studentsPriv).sort((a, b) => (a.name || "").localeCompare(b.name || "", "pt-BR")),
+    [studentsPub, studentsPriv]
+  );
 
   async function handleLogout() {
     await logoutAny().catch(() => {});
