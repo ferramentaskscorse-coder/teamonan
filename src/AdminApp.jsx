@@ -106,7 +106,7 @@ export default function AdminApp({ onBack }) {
           Presença
         </NavTab>
         <NavTab active={page === "dashboard"} onClick={() => setPage("dashboard")} icon={BarChart3}>
-          Dashboard
+          Painel
         </NavTab>
         <NavTab active={page === "cadastros"} onClick={() => setPage("cadastros")} icon={ClipboardList}>
           Cadastros

@@ -70,13 +70,20 @@ disso: fechar o app/aba e abrir de novo (ou limpar dados do site no Chrome).
   Com unidade no filtro, a tabela por aluno inclui quem treinou nela sendo de outra unidade ("treinou aqui",
   só presenças, sem frequência). Filtro de período: aulas desse período e alunos com esse período no cadastro.
   Todos os gráficos respeitam todos os filtros (exceto faltas, que são acumuladas: não mudam com mês/professor).
-  "Frequência de hoje": rosca única sem legenda (1 fatia por unidade, do tamanho dos esperados;
-  mouse/toque mostra "Unidade: X%"; centro = frequência geral),
-  lado a lado com "Limite de faltas para graduação".
+  Aba do admin chama "Painel" (o arquivo continua `Dashboard.jsx`). Filtro de data: "Todas as datas",
+  "Selecionar mês" ou "Selecionar dia" (abre o campo de mês/dia logo abaixo).
+  "Frequência — <recorte>": rosca única sem legenda (1 fatia por unidade, do tamanho das presenças
+  esperadas = soma dos dias com aula dos alunos; mouse/toque mostra "Unidade: X%"; centro = geral).
+  Respeita todos os filtros; sem data escolhida é o total geral (não é mais "de hoje"). Mesmos números
+  da coluna Frequência de "Por unidade". Na frequência, presença em qualquer aula do dia conta.
+  Fica lado a lado com "Limite de faltas para graduação" (empilhado no celular). Tabelas rolam para o lado.
   Tabela por aluno: Presenças = dias com aula dele em que esteve presente; "+N em outra turma" = extras.
   Aluno no filtro: "Total de aulas" = dias com aula na unidade+período dele; lista "Dias com aula" com
   Presente/Falta; histórico com "Ver fotos". Professor no filtro: histórico e fotos das presenças dele.
   Cartão "E-mail de recuperação" no perfil tem "Reenviar link" e mostra o código do erro do Firebase.
+- Aluno/professor tem as abas "Início" e "Minhas presenças" (`src/MinhasPresencas.jsx`): dias em que
+  treinou (unidade, período, professor, hora; professor também "Deu aula") e faltas (dias com aula na
+  unidade+período do cadastro desde 02/12/2026 sem presença no dia; hoje não conta), com filtro de mês.
 - Recusa de cadastro (admin e professor): abre a janela "Motivo da recusa" (campo opcional). O motivo
   fica em `recusas/{uid}` e a pessoa vê ao entrar de novo, com o pedido para procurar quem recusou
   (professor pelo nome/unidade; admin aparece como "mestre Onan", constante `NOME_MESTRE` em
