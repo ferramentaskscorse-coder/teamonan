@@ -592,7 +592,7 @@ function EmailRecuperacaoCard({ me }) {
   const [cpf, setCpf] = useState(emailConta.endsWith("@teamonan.app") ? emailConta.replace("@teamonan.app", "") : "");
   const [pendente, setPendente] = useState("");
   const [aberto, setAberto] = useState(false);
-  const [email, setEmail] = useState("");
+  const [emailDigitado, setEmail] = useState("");
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState(null);
 
@@ -615,9 +615,10 @@ function EmailRecuperacaoCard({ me }) {
     };
   }, [me.id]);
 
-  async function enviar(e) {
-    e.preventDefault();
-    if (!email.trim() || busy) return;
+  async function enviar(e, emailAlvo) {
+    e?.preventDefault?.();
+    const email = (emailAlvo ?? emailDigitado).trim();
+    if (!email || busy) return;
     if (!cpf) {
       setMsg({ erro: true, texto: "Não encontrei o CPF do seu cadastro. Peça ajuda à equipe." });
       return;
@@ -639,7 +640,9 @@ function EmailRecuperacaoCard({ me }) {
           ? "Esse e-mail não parece válido."
           : code === "auth/email-already-in-use"
           ? "Esse e-mail já está sendo usado em outra conta."
-          : "Não consegui enviar o link agora. Tente de novo.";
+          : code === "auth/too-many-requests"
+          ? "Muitas tentativas seguidas. Espere alguns minutos e tente de novo."
+          : `Não consegui enviar o link agora. Tente de novo. Se continuar, mande este código para a equipe: ${code || err?.message || "sem código"}`;
       setMsg({ erro: true, texto });
     }
     setBusy(false);
@@ -657,7 +660,10 @@ function EmailRecuperacaoCard({ me }) {
           </div>
           {pendente && (
             <div style={{ color: C.brass }} className="text-xs break-words">
-              Aguardando confirmação: {pendente} (abra o link que enviamos)
+              Aguardando confirmação: {pendente} (abra o link que enviamos; veja também o spam).{" "}
+              <button type="button" onClick={() => enviar(null, pendente)} disabled={busy} className="underline underline-offset-2">
+                {busy ? "Reenviando..." : "Reenviar link"}
+              </button>
             </div>
           )}
         </div>
@@ -671,7 +677,7 @@ function EmailRecuperacaoCard({ me }) {
         <form onSubmit={enviar} className="flex flex-col sm:flex-row gap-2">
           <input
             type="email"
-            value={email}
+            value={emailDigitado}
             onChange={(e) => setEmail(e.target.value)}
             placeholder="seu@email.com"
             autoFocus
@@ -682,7 +688,7 @@ function EmailRecuperacaoCard({ me }) {
             <button type="button" onClick={() => setAberto(false)} style={{ color: C.textFaint }} className="text-xs px-2">
               Cancelar
             </button>
-            <button type="submit" disabled={busy || !email.trim()} style={{ background: C.red, color: C.text }} className="rounded-md px-3 py-2 text-xs font-semibold disabled:opacity-50">
+            <button type="submit" disabled={busy || !emailDigitado.trim()} style={{ background: C.red, color: C.text }} className="rounded-md px-3 py-2 text-xs font-semibold disabled:opacity-50">
               {busy ? "Enviando..." : "Enviar link de confirmação"}
             </button>
           </div>

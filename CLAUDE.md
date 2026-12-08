@@ -68,7 +68,8 @@ disso: fechar o app/aba e abrir de novo (ou limpar dados do site no Chrome).
   Professor conta presente se deu aula ou treinou; Mestre Onan fica sem frequência. Gráfico de linha
   "Presenças por dia" (padrão: dia) e, com professor no filtro, a lista "Onde X deu aula".
   Com unidade no filtro, a tabela por aluno inclui quem treinou nela sendo de outra unidade ("treinou aqui",
-  só presenças, sem frequência).
+  só presenças, sem frequência). Filtro de período: aulas desse período e alunos com esse período no cadastro.
+  Cartão "E-mail de recuperação" no perfil tem "Reenviar link" e mostra o código do erro do Firebase.
 - Recusa de cadastro (admin e professor): abre a janela "Motivo da recusa" (campo opcional). O motivo
   fica em `recusas/{uid}` e a pessoa vê ao entrar de novo, com o pedido para procurar quem recusou
   (professor pelo nome/unidade; admin aparece como "mestre Onan", constante `NOME_MESTRE` em
