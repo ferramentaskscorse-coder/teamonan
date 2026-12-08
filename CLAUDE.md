@@ -89,6 +89,14 @@ disso: fechar o app/aba e abrir de novo (ou limpar dados do site no Chrome).
   Manutenção tem "Presenças duplicadas no mesmo dia" (desde 06/12/2026): verifica, mostra a lista e,
   ao confirmar, mantém a primeira presença (confirmedAt mais antigo), apaga as outras e as aulas que
   ficarem vazias (aula vazia contaria como dia de aula nas faltas).
+- Grade fixa (`src/grade.js`, pelo nome da unidade): Matraca seg/qua = Noite, ter/qui = Manhã; Academia
+  Takeda seg/qua = Manhã, ter/qui = Noite. Nas telas de presença o período é preenchido e travado nesses
+  dias; outros dias/unidades ficam livres. Manutenção → "Aulas fora da grade" corrige aulas antigas
+  (junta com a aula certa do mesmo professor quando existir). Faltas seguem unidade+período do cadastro
+  (ex.: Matraca Noite só tem falta seg/qua); presença em qualquer aula do dia conta.
+- Aula = unidade + dia no Dashboard: várias turmas (períodos/professores) na mesma unidade e dia contam 1.
+- Unidades: lista mostra pessoas e dias com aula; unidade com aulas não pode ser excluída; ao excluir uma
+  com pessoas, elas são movidas para a unidade escolhida.
 - Mestre Onan = conta de admin (sem cadastro em `students`), grau Preto. Aparece fixo e em primeiro
   nas listas de professor da presença (aluno, admin, filtro do Dashboard) via `professoresComMestre()`
   em `src/data.js`; aulas com ele têm `teacherId = "mestre-onan"` (`MESTRE_ID`). Não vem pré-selecionado.

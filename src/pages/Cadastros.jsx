@@ -7,6 +7,7 @@ import { db, auth } from "../firebase";
 import { CadastroPresencialModal, JanelaFormulario } from "../CadastroPresencial";
 import { createStudent, updateStudent, deleteStudent, approveStudent, rejectStudent, splitStudent, PRIVATE_FIELDS, nomeProfessor } from "../data";
 import { C, PERIODS, GRAUS, tipoFromGrau, fmtDate, grauEdicaoLiberada, seteDiasAPartirDeHoje, calcularIdade, ehMenorDeIdade, compressPhoto, todayISO, dataBrasilia, FUSO } from "../theme";
+import { periodoFixo } from "../grade";
 import { Select, Modal, BlocoResponsavel, validarResponsavel, DocumentosConferencia, faltandoParaAprovar, RecusaModal } from "../ui";
 
 function normalize(str) {
@@ -18,7 +19,7 @@ function normalize(str) {
     .replace(/[\u0300-\u036f]/g, "");
 }
 
-export default function Cadastros({ units, students, roles = [] }) {
+export default function Cadastros({ units, students, roles = [], classes = [] }) {
   const [tab, setTab] = useState("unidades");
   const pendentesCount = students.filter((s) => s.status === "pendente").length;
   // Manutenção só aparece para quem tem dev:true no próprio documento roles/{uid}
@@ -47,11 +48,11 @@ export default function Cadastros({ units, students, roles = [] }) {
         ))}
       </div>
 
-      {tab === "unidades" && <UnitList units={units} />}
+      {tab === "unidades" && <UnitList units={units} students={students} classes={classes} />}
       {tab === "pessoas" && <PeopleList units={units} students={students} />}
       {tab === "aprovacoes" && <Aprovacoes students={students} units={units} />}
       {tab === "termos" && <Termos students={students} />}
-      {isDev && tab === "manutencao" && <Manutencao students={students} units={units} roles={roles} />}
+      {isDev && tab === "manutencao" && <Manutencao students={students} units={units} roles={roles} classes={classes} />}
     </div>
   );
 }
@@ -198,7 +199,13 @@ function Termos({ students }) {
   );
 }
 
-function UnitList({ units }) {
+function semAcentoNome(str) {
+  return (str || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().trim();
+}
+
+function UnitList({ units, students = [], classes = [] }) {
+  const [excluir, setExcluir] = useState(null); // { unidade, alunos, aulas, destino }
+  const [excluindo, setExcluindo] = useState(false);
   const [name, setName] = useState("");
   const [busy, setBusy] = useState(false);
   const [editingId, setEditingId] = useState(null);
@@ -213,8 +220,37 @@ function UnitList({ units }) {
     setBusy(false);
   }
 
-  async function handleRemove(id) {
-    await deleteDoc(doc(db, "units", id));
+  function usoDaUnidade(id) {
+    return {
+      alunos: students.filter((st) => st.unitId === id),
+      aulas: new Set(classes.filter((c) => c.unitId === id).map((c) => c.date)).size,
+    };
+  }
+
+  // Antes de excluir: unidade com aulas não sai (perderia o histórico). Se tiver
+  // alunos, eles são movidos para outra unidade escolhida.
+  function handleRemove(id) {
+    const unidade = units.find((u) => u.id === id);
+    const { alunos, aulas } = usoDaUnidade(id);
+    const mesmoNome = units.find((u) => u.id !== id && semAcentoNome(u.name) === semAcentoNome(unidade.name));
+    setExcluir({ unidade, alunos, aulas, destino: mesmoNome?.id || "" });
+  }
+
+  async function confirmarExclusao() {
+    if (!excluir || excluir.aulas > 0) return;
+    if (excluir.alunos.length && !excluir.destino) return;
+    setExcluindo(true);
+    try {
+      const batch = writeBatch(db);
+      for (const st of excluir.alunos) batch.update(doc(db, "students", st.id), { unitId: excluir.destino });
+      batch.delete(doc(db, "units", excluir.unidade.id));
+      await batch.commit();
+      setExcluir(null);
+    } catch (e) {
+      console.error(e);
+      alert("Não consegui excluir: " + (e.message || e));
+    }
+    setExcluindo(false);
   }
 
   function startEdit(u) {
@@ -278,6 +314,9 @@ function UnitList({ units }) {
                     <div style={{ color: C.text }} className="text-sm">
                       {u.name}
                     </div>
+                    <div style={{ color: C.textFaint }} className="text-xs">
+                      {usoDaUnidade(u.id).alunos.length} aluno(s)/professor(es) · {usoDaUnidade(u.id).aulas} dia(s) com aula
+                    </div>
                     <div style={{ color: liberado ? C.oliveBright : C.textFaint }} className="text-xs flex items-center gap-1">
                       <Clock size={11} />
                       {liberado ? `Troca de grau liberada até ${fmtDate(u.grauLiberadoAte)}` : "Troca de grau bloqueada"}
@@ -300,11 +339,65 @@ function UnitList({ units }) {
           );
         })}
       </div>
+
+      {excluir && (
+        <Modal onClose={() => setExcluir(null)}>
+          <div className="flex flex-col gap-3 p-1">
+            <div style={{ color: C.text }} className="font-semibold">
+              Excluir a unidade "{excluir.unidade.name}"?
+            </div>
+            {excluir.aulas > 0 ? (
+              <>
+                <div style={{ color: C.textDim }} className="text-sm leading-relaxed">
+                  Essa unidade tem {excluir.aulas} dia(s) com aula registrados. Para não perder o histórico de presenças, ela não pode ser
+                  excluída. Se existe outra unidade com o mesmo nome, exclua a outra (a que não tem aulas).
+                </div>
+                <button onClick={() => setExcluir(null)} style={{ background: C.bgRaised, color: C.text }} className="rounded-md py-2 text-sm font-semibold">
+                  Entendi
+                </button>
+              </>
+            ) : (
+              <>
+                <div style={{ color: C.textDim }} className="text-sm leading-relaxed">
+                  Ela não tem nenhuma aula registrada.
+                  {excluir.alunos.length > 0
+                    ? ` Tem ${excluir.alunos.length} aluno(s)/professor(es) cadastrados nela, que serão movidos para a unidade escolhida abaixo.`
+                    : " Também não tem ninguém cadastrado nela."}
+                </div>
+                {excluir.alunos.length > 0 && (
+                  <>
+                    <div style={{ color: C.textFaint }} className="text-xs">
+                      {excluir.alunos.map((a) => a.name).join(", ")}
+                    </div>
+                    <Select
+                      value={excluir.destino}
+                      onChange={(v) => setExcluir((e) => ({ ...e, destino: v }))}
+                      placeholder="Mover essas pessoas para..."
+                      options={units.filter((u) => u.id !== excluir.unidade.id).map((u) => ({ value: u.id, label: u.name }))}
+                    />
+                  </>
+                )}
+                <button
+                  onClick={confirmarExclusao}
+                  disabled={excluindo || (excluir.alunos.length > 0 && !excluir.destino)}
+                  style={{ background: C.red, color: C.text }}
+                  className="rounded-md py-2 text-sm font-semibold disabled:opacity-50"
+                >
+                  {excluindo ? "Excluindo..." : excluir.alunos.length ? "Mover pessoas e excluir unidade" : "Excluir unidade"}
+                </button>
+                <button onClick={() => setExcluir(null)} style={{ color: C.textFaint }} className="text-xs underline underline-offset-2">
+                  Cancelar
+                </button>
+              </>
+            )}
+          </div>
+        </Modal>
+      )}
     </div>
   );
 }
 
-function Manutencao({ students, units = [], roles = [] }) {
+function Manutencao({ students, units = [], roles = [], classes = [] }) {
   const [migrando, setMigrando] = useState(false);
   const [migracaoResultado, setMigracaoResultado] = useState("");
   const [confirmZerar, setConfirmZerar] = useState(false);
@@ -365,6 +458,50 @@ function Manutencao({ students, units = [], roles = [] }) {
       setMigracaoResultado("Deu erro: " + (e.message || e));
     }
     setMigrando(false);
+  }
+
+  // ---- aulas fora da grade fixa (Matraca/Takeda) ----
+  const aulasForaDaGrade = classes
+    .map((c) => {
+      const unidade = units.find((u) => u.id === c.unitId);
+      const certo = periodoFixo(unidade?.name, c.date);
+      return certo && certo !== c.period ? { ...c, unitName: unidade.name, certo } : null;
+    })
+    .filter(Boolean)
+    .sort((a, b) => a.date.localeCompare(b.date));
+  const [gradeBusy, setGradeBusy] = useState(false);
+  const [gradeResultado, setGradeResultado] = useState("");
+  async function ajustarGrade() {
+    setGradeBusy(true);
+    setGradeResultado("");
+    try {
+      // se já existir a mesma aula (unidade + dia + professor) no período certo,
+      // as presenças vão para ela e a aula errada é apagada; senão só troca o período
+      const chave = (c, periodo) => `${c.unitId}|${c.date}|${c.teacherId}|${periodo}`;
+      const finais = new Map();
+      const idsFora = new Set(aulasForaDaGrade.map((c) => c.id));
+      for (const c of classes) if (!idsFora.has(c.id)) finais.set(chave(c, c.period), c.id);
+      let unidas = 0;
+      for (const c of aulasForaDaGrade) {
+        const destino = finais.get(chave(c, c.certo));
+        if (destino) {
+          const pres = await getDocs(query(collection(db, "attendance"), where("classId", "==", c.id)));
+          for (const d of pres.docs) await updateDoc(d.ref, { classId: destino });
+          await deleteDoc(doc(db, "classes", c.id));
+          unidas++;
+        } else {
+          await updateDoc(doc(db, "classes", c.id), { period: c.certo });
+          finais.set(chave(c, c.certo), c.id);
+        }
+      }
+      setGradeResultado(
+        `Pronto: ${aulasForaDaGrade.length} aula(s) corrigida(s)` + (unidas ? ` (${unidas} juntada(s) com a aula certa do mesmo professor).` : ".")
+      );
+    } catch (e) {
+      console.error(e);
+      setGradeResultado("Deu erro: " + (e.message || e));
+    }
+    setGradeBusy(false);
   }
 
   // ---- presenças duplicadas: 1 presença por dia por pessoa ----
@@ -479,6 +616,44 @@ function Manutencao({ students, units = [], roles = [] }) {
         {migracaoResultado && (
           <div style={{ color: C.oliveBright }} className="text-xs">
             {migracaoResultado}
+          </div>
+        )}
+      </div>
+
+      <div style={{ background: C.bgPanel, borderColor: C.line }} className="border rounded-md p-4 flex flex-col gap-3">
+        <div style={{ color: C.text }} className="font-semibold text-sm">
+          Aulas fora da grade (Matraca e Takeda)
+        </div>
+        <div style={{ color: C.textDim }} className="text-xs leading-relaxed">
+          Matraca: segunda e quarta à noite, terça e quinta de manhã. Academia Takeda: segunda e quarta de manhã, terça e quinta à noite.
+          Aulas já registradas com outro período são corrigidas para o período certo (as presenças continuam nelas).
+        </div>
+        {aulasForaDaGrade.length === 0 ? (
+          <div style={{ color: C.oliveBright }} className="text-xs">
+            Todas as aulas estão de acordo com a grade.
+          </div>
+        ) : (
+          <>
+            <div className="flex flex-col gap-1 max-h-60 overflow-y-auto text-xs">
+              {aulasForaDaGrade.map((c) => (
+                <div key={c.id} style={{ color: C.textDim }}>
+                  {fmtDate(c.date)} · {c.unitName}: {c.period} → <span style={{ color: C.oliveBright }}>{c.certo}</span>
+                </div>
+              ))}
+            </div>
+            <button
+              onClick={ajustarGrade}
+              disabled={gradeBusy}
+              style={{ background: C.bgRaised, borderColor: C.line, color: C.text }}
+              className="border rounded-md py-2 text-sm font-medium disabled:opacity-60"
+            >
+              {gradeBusy ? "Corrigindo..." : `Corrigir ${aulasForaDaGrade.length} aula(s)`}
+            </button>
+          </>
+        )}
+        {gradeResultado && (
+          <div style={{ color: C.oliveBright }} className="text-xs">
+            {gradeResultado}
           </div>
         )}
       </div>

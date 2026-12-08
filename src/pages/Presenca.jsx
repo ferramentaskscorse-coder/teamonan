@@ -1,9 +1,10 @@
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { collection, addDoc, deleteDoc, doc, serverTimestamp } from "firebase/firestore";
 import { Check, AlertTriangle } from "lucide-react";
 import { db, auth } from "../firebase";
 import { professoresComMestre, nomeProfessor } from "../data";
 import { C, PERIODS, fmtDate, todayISO } from "../theme";
+import { periodoFixo, avisoPeriodoFixo } from "../grade";
 import { Select, FieldLabel, EmptyState, Modal, JustificativaRetroativa, MarcaRetroativa } from "../ui";
 
 export default function Presenca({ units, students, classes, attendance }) {
@@ -14,6 +15,12 @@ export default function Presenca({ units, students, classes, attendance }) {
   const [popup, setPopup] = useState(null);
   const [busy, setBusy] = useState(false);
   const [justificativa, setJustificativa] = useState("");
+
+  // grade fixa (Matraca/Takeda): período definido pela unidade + dia da semana
+  const fixo = periodoFixo(units.find((u) => u.id === selUnit)?.name, selDate);
+  useEffect(() => {
+    if (fixo) setSelPeriod(fixo);
+  }, [fixo]);
 
   const professores = professoresComMestre(students);
   const ready = selUnit && selTeacher && selDate && selPeriod;
@@ -126,7 +133,12 @@ export default function Presenca({ units, students, classes, attendance }) {
         </div>
         <div className="col-span-2 sm:col-span-1">
           <FieldLabel>Período</FieldLabel>
-          <Select value={selPeriod} onChange={setSelPeriod} placeholder="Manhã, tarde ou noite" options={PERIODS.map((p) => ({ value: p, label: p }))} />
+          <Select value={selPeriod} onChange={setSelPeriod} disabled={!!fixo} placeholder="Manhã, tarde ou noite" options={PERIODS.map((p) => ({ value: p, label: p }))} />
+          {avisoPeriodoFixo(units.find((u) => u.id === selUnit)?.name, selDate) && (
+            <div style={{ color: C.textFaint }} className="text-xs mt-1">
+              {avisoPeriodoFixo(units.find((u) => u.id === selUnit)?.name, selDate)}
+            </div>
+          )}
         </div>
       </div>
 

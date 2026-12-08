@@ -112,7 +112,7 @@ export default function AdminApp({ onBack }) {
       <div className="flex-1 p-4 sm:p-6">
         {page === "presenca" && <Presenca units={units} students={students} classes={classes} attendance={attendance} />}
         {page === "dashboard" && <Dashboard units={units} students={students} classes={classes} attendance={attendance} />}
-        {page === "cadastros" && <Cadastros units={units} students={students} roles={roles} />}
+        {page === "cadastros" && <Cadastros units={units} students={students} roles={roles} classes={classes} />}
       </div>
     </div>
   );
