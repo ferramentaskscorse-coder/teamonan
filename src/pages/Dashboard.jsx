@@ -1,6 +1,6 @@
 import { useState, useMemo } from "react";
-import { C, GRAUS, fmtDate, todayISO, somarDias, FUSO } from "../theme";
-import { professoresComMestre, MESTRE } from "../data";
+import { C, GRAUS, PERIODS, fmtDate, todayISO, somarDias, FUSO } from "../theme";
+import { professoresComMestre, MESTRE, nomeProfessor } from "../data";
 import { Select, EmptyState, StatCard, SectionTitle, TaxaBar } from "../ui";
 import { avisoFaltas, contarFaltas, limitesFaltas } from "../faltas";
 
@@ -26,6 +26,12 @@ function bucketLabel(key, granularidade) {
   }
   const [y, m] = key.split("-");
   return `${MESES[Number(m) - 1]}/${y.slice(2)}`;
+}
+
+// Aula = unidade + dia: várias turmas (períodos/professores) da mesma unidade no
+// mesmo dia contam como 1 aula (decisão da Karen, 08/12/2026).
+function contarAulas(aulas) {
+  return new Set(aulas.map((c) => `${c.unitId}|${c.date}`)).size;
 }
 
 // Frequência de uma pessoa num recorte de aulas.
@@ -130,7 +136,7 @@ export default function Dashboard({ units, students, classes, attendance }) {
 
   // Alunos aprovados (sem professores), respeitando só o filtro de unidade.
   const totalAlunos = alunos.filter((s) => (s.status || "aprovado") === "aprovado" && (!unitId || s.unitId === unitId)).length;
-  const totalAulas = scopeClasses.length;
+  const totalAulas = contarAulas(scopeClasses);
   const totalPresencas = scopeAttendance.length;
   const mediaPorAula = totalAulas ? (totalPresencas / totalAulas).toFixed(1) : "0";
   // Faltas no recorte atual (mesmo filtro de mês/unidade/professor/aluno), contadas
@@ -166,9 +172,9 @@ export default function Dashboard({ units, students, classes, attendance }) {
         taxa: possiveis ? Math.round((presAlunosU / possiveis) * 100) : null,
         id: u.id,
         name: u.name,
-        aulas: aulasU.length,
+        aulas: contarAulas(aulasU),
         presencas: presU.length,
-        media: aulasU.length ? (presU.length / aulasU.length).toFixed(1) : "0",
+        media: aulasU.length ? (presU.length / contarAulas(aulasU)).toFixed(1) : "0",
       };
     });
   }, [unitsInScope, scopeClasses, scopeAttendance, alunos, diasPresentePorPessoa]);
@@ -271,8 +277,11 @@ export default function Dashboard({ units, students, classes, attendance }) {
     const buckets = {};
     relevantClasses.forEach((c) => {
       const key = bucketKey(c.date, granularidade);
-      buckets[key] = buckets[key] || { aulas: 0, presencas: 0 };
-      buckets[key].aulas++;
+      buckets[key] = buckets[key] || { aulas: 0, presencas: 0, unidadeDia: new Set() };
+      if (!buckets[key].unidadeDia.has(`${c.unitId}|${c.date}`)) {
+        buckets[key].unidadeDia.add(`${c.unitId}|${c.date}`);
+        buckets[key].aulas++;
+      }
     });
     attendance.forEach((a) => {
       if (!relevantIds.has(a.classId)) return;
@@ -330,11 +339,19 @@ export default function Dashboard({ units, students, classes, attendance }) {
       .map((u) => {
         const aulasU = aulasHoje.filter((c) => c.unitId === u.id);
         const idsU = new Set(aulasU.map((c) => c.id));
-        return { id: u.id, name: u.name, aulas: aulasU.length, presencas: presHoje.filter((a) => idsU.has(a.classId)).length };
+        const turmas = aulasU
+          .map((c) => ({
+            id: c.id,
+            period: c.period,
+            teacherName: nomeProfessor(c.teacherId, students),
+            presencas: presHoje.filter((a) => a.classId === c.id).length,
+          }))
+          .sort((a, b) => PERIODS.indexOf(a.period) - PERIODS.indexOf(b.period) || a.teacherName.localeCompare(b.teacherName, "pt-BR"));
+        return { id: u.id, name: u.name, aulas: contarAulas(aulasU), presencas: presHoje.filter((a) => idsU.has(a.classId)).length, turmas };
       })
       .filter((u) => u.aulas > 0);
-    return { aulas: aulasHoje.length, presencas: presHoje.length, porUnid };
-  }, [classes, attendance, units, unitId, hoje]);
+    return { aulas: contarAulas(aulasHoje), presencas: presHoje.length, porUnid };
+  }, [classes, attendance, units, unitId, hoje, students]);
 
   // ---- Alunos sem aparecer há mais de 15 dias ----
   const DIAS_AUSENTE = 15;
@@ -437,6 +454,11 @@ export default function Dashboard({ units, students, classes, attendance }) {
                     {hojeResumo.porUnid.map((u) => (
                       <div key={u.id}>
                         {u.name}: {u.aulas} aula(s), {u.presencas} presença(s)
+                        {u.turmas.map((t) => (
+                          <div key={t.id} style={{ color: C.textFaint }} className="text-xs pl-3">
+                            {t.period} · {t.teacherName}: {t.presencas} presença(s)
+                          </div>
+                        ))}
                       </div>
                     ))}
                   </div>

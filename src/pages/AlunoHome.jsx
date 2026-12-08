@@ -3,6 +3,7 @@ import { collection, onSnapshot, addDoc, updateDoc, deleteDoc, doc, setDoc, getD
 import { Camera, Check, LogOut, Pencil, AlertTriangle, Loader2, Users, Clock, X } from "lucide-react";
 import { db, auth, logoutAny, setCpfIndex, getMyRole, getCpfIndexEntry, pedirEmailRecuperacao } from "../firebase";
 import { createStudent, approveStudent, rejectStudent, mergeStudents, NOME_MESTRE, professoresComMestre, nomeProfessor } from "../data";
+import { periodoFixo, avisoPeriodoFixo } from "../grade";
 import { C, PERIODS, GRAUS, tipoFromGrau, fmtDate, todayISO, grauEdicaoLiberada, calcularIdade, ehMenorDeIdade, compressPhoto } from "../theme";
 import { Select, FieldLabel, Modal, TermoAceite, FotoCampo, BlocoResponsavel, validarResponsavel, DocumentosConferencia, faltandoParaAprovar, RecusaModal, JustificativaRetroativa, MarcaRetroativa } from "../ui";
 import { avisoFaltas, contarFaltas } from "../faltas";
@@ -707,6 +708,11 @@ function TurmaCard({ me, units, students, classes, attendance }) {
   const [popup, setPopup] = useState(null);
   const [busy, setBusy] = useState(false);
   const [justificativa, setJustificativa] = useState("");
+  // grade fixa (Matraca/Takeda): período definido pela unidade + dia da semana
+  const fixoTurma = periodoFixo(units.find((u) => u.id === unitId)?.name, date);
+  useEffect(() => {
+    if (fixoTurma) setPeriodo(fixoTurma);
+  }, [fixoTurma]);
 
   const ready = unitId && date && periodo;
   // data anterior a hoje = presença retroativa, que exige justificativa
@@ -797,8 +803,13 @@ function TurmaCard({ me, units, students, classes, attendance }) {
           }}
           className="border rounded-md px-3 py-2 text-sm outline-none"
         />
-        <Select value={periodo} onChange={setPeriodo} placeholder="Período" options={PERIODS.map((p) => ({ value: p, label: p }))} />
+        <Select value={periodo} onChange={setPeriodo} disabled={!!fixoTurma} placeholder="Período" options={PERIODS.map((p) => ({ value: p, label: p }))} />
       </div>
+      {avisoPeriodoFixo(units.find((u) => u.id === unitId)?.name, date) && (
+        <div style={{ color: C.textFaint }} className="text-xs -mt-1">
+          {avisoPeriodoFixo(units.find((u) => u.id === unitId)?.name, date)}
+        </div>
+      )}
 
       {!ready && (
         <div style={{ color: C.textFaint }} className="text-xs">
@@ -886,6 +897,12 @@ function CheckInCard({ me, units, professores, classes, attendance }) {
   const [busy, setBusy] = useState(false);
   const [popup, setPopup] = useState(null);
   const [done, setDone] = useState(false);
+
+  // grade fixa (Matraca/Takeda): período definido pela unidade + dia da semana
+  const fixoCheckIn = periodoFixo(units.find((u) => u.id === unitId)?.name, date);
+  useEffect(() => {
+    if (fixoCheckIn) setPeriodo(fixoCheckIn);
+  }, [fixoCheckIn]);
 
   const ready = unitId && teacherId && date && periodo && photoDataUrl;
 
@@ -983,9 +1000,14 @@ function CheckInCard({ me, units, professores, classes, attendance }) {
         </div>
         <div>
           <FieldLabel>Período</FieldLabel>
-          <Select value={periodo} onChange={setPeriodo} placeholder="Período" options={PERIODS.map((p) => ({ value: p, label: p }))} />
+          <Select value={periodo} onChange={setPeriodo} disabled={!!fixoCheckIn} placeholder="Período" options={PERIODS.map((p) => ({ value: p, label: p }))} />
         </div>
       </div>
+      {avisoPeriodoFixo(units.find((u) => u.id === unitId)?.name, date) && (
+        <div style={{ color: C.textFaint }} className="text-xs -mt-1">
+          {avisoPeriodoFixo(units.find((u) => u.id === unitId)?.name, date)}
+        </div>
+      )}
 
       {date && date !== hoje && !alreadyMarked && (
         <div style={{ background: C.bgRaised, borderColor: C.brass, color: C.brass }} className="border rounded-md p-3 text-xs leading-relaxed flex items-start gap-2">
