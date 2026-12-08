@@ -53,6 +53,48 @@ function frequenciaDe(pessoa, aulas, diasPresente) {
   };
 }
 
+const CORES_UNIDADES = ["#7C8F58", "#BB8C43", "#5B8DB8", "#C0679A", "#D9772B", "#8A7FD1"];
+
+// Rosca única: cada unidade é uma fatia proporcional aos alunos presentes dela;
+// o cinza é quem faltou. O centro mostra a frequência geral.
+function RoscaHoje({ porUnid, taxa, presentes, esperados }) {
+  const r = 38;
+  const circ = 2 * Math.PI * r;
+  let acumulado = 0;
+  return (
+    <svg viewBox="0 0 100 100" className="w-36 h-36 shrink-0" role="img" aria-label={`Frequência de hoje: ${taxa}%`}>
+      <circle cx="50" cy="50" r={r} fill="none" stroke={C.lineSoft} strokeWidth="14" />
+      {esperados > 0 &&
+        porUnid.map((u, i) => {
+          if (!u.presentes) return null;
+          const len = (u.presentes / esperados) * circ;
+          const el = (
+            <circle
+              key={u.id}
+              cx="50"
+              cy="50"
+              r={r}
+              fill="none"
+              stroke={CORES_UNIDADES[i % CORES_UNIDADES.length]}
+              strokeWidth="14"
+              strokeDasharray={`${len} ${circ - len}`}
+              strokeDashoffset={-acumulado}
+              transform="rotate(-90 50 50)"
+            />
+          );
+          acumulado += len;
+          return el;
+        })}
+      <text x="50" y="50" textAnchor="middle" fill={C.text} fontSize="16" fontWeight="700">
+        {taxa}%
+      </text>
+      <text x="50" y="62" textAnchor="middle" fill={C.textFaint} fontSize="7">
+        {presentes} de {esperados}
+      </text>
+    </svg>
+  );
+}
+
 function RoscaFrequencia({ taxa, presentes, esperados }) {
   const r = 38;
   const circ = 2 * Math.PI * r;
@@ -234,7 +276,8 @@ export default function Dashboard({ units, students, classes, attendance }) {
           visitante,
           outraUnidade: !!unitId && s.unitId !== unitId,
           diasComAula: visitante ? null : f.diasComAula,
-          presencas: f.diasPresente,
+          presencas: visitante ? f.diasPresente : f.presentesNosDias,
+          extras: visitante ? 0 : f.diasPresente - f.presentesNosDias,
           taxa: visitante ? null : f.taxa,
         };
       })
@@ -287,10 +330,12 @@ export default function Dashboard({ units, students, classes, attendance }) {
   }, [teacherId, scopeClasses, attendance, units]);
 
   // histórico de dias — só quando um aluno específico está filtrado
+  // pessoa do histórico/fotos: o aluno filtrado ou, sem aluno, o professor filtrado
+  const pessoaHistorico = selectedStudent || (professorSel && professorSel.id !== MESTRE.id ? professorSel : null);
   const historicoAluno = useMemo(() => {
-    if (!selectedStudent) return [];
+    if (!pessoaHistorico) return [];
     return attendance
-      .filter((a) => a.studentId === selectedStudent.id)
+      .filter((a) => a.studentId === pessoaHistorico.id)
       .map((a) => {
         const cls = classes.find((c) => c.id === a.classId);
         if (!cls) return null;
@@ -310,16 +355,36 @@ export default function Dashboard({ units, students, classes, attendance }) {
       })
       .filter(Boolean)
       .sort((a, b) => (a.date < b.date ? 1 : -1));
-  }, [selectedStudent, attendance, classes, professores, units]);
+  }, [pessoaHistorico, attendance, classes, professores, units]);
+
+  // dias com aula do aluno filtrado (unidade + período do cadastro) e o que houve em cada um
+  const diasDoAluno = useMemo(() => {
+    if (!selectedStudent) return [];
+    const dias = [
+      ...new Set(
+        scopeClasses
+          .filter((c) => c.unitId === selectedStudent.unitId && (!selectedStudent.periodo || c.period === selectedStudent.periodo))
+          .map((c) => c.date)
+      ),
+    ].sort((a, b) => (a < b ? 1 : -1));
+    return dias.map((d) => {
+      const h = historicoAluno.find((x) => x.date === d);
+      return { date: d, presenca: h || null };
+    });
+  }, [selectedStudent, scopeClasses, historicoAluno]);
 
   // gráfico por período — não considera o filtro de mês/ano (o objetivo aqui
   // é justamente mostrar a evolução ao longo do tempo), mas respeita
   // unidade/professor/aluno.
   const chartBaseClasses = classes.filter(
-    (c) => (!unitId || c.unitId === unitId) && (!teacherId || c.teacherId === teacherId) && (!periodo || c.period === periodo)
+    (c) =>
+      (!mesAno || c.date.slice(0, 7) === mesAno) &&
+      (!unitId || c.unitId === unitId) &&
+      (!teacherId || c.teacherId === teacherId) &&
+      (!periodo || c.period === periodo)
   );
   const chartData = useMemo(() => {
-    const relevantClasses = selectedStudent ? chartBaseClasses.filter((c) => c.unitId === selectedStudent.unitId) : chartBaseClasses;
+    const relevantClasses = selectedStudent ? chartBaseClasses : chartBaseClasses;
     const relevantIds = new Set(relevantClasses.map((c) => c.id));
     const buckets = {};
     relevantClasses.forEach((c) => {
@@ -340,7 +405,6 @@ export default function Dashboard({ units, students, classes, attendance }) {
       buckets[key].presencas++;
     });
     return Object.entries(buckets)
-      .filter(([key]) => granularidade !== "dia" || !mesAno || key.slice(0, 7) === mesAno)
       .map(([key, v]) => ({
         key,
         label: granularidade === "dia" ? `${key.slice(8, 10)}/${key.slice(5, 7)}` : bucketLabel(key, granularidade),
@@ -351,7 +415,7 @@ export default function Dashboard({ units, students, classes, attendance }) {
       .slice(granularidade === "dia" ? -31 : -12);
   }, [chartBaseClasses, attendance, classes, selectedStudent, granularidade, mesAno]);
 
-  const alunosParaGrau = unitId ? alunos.filter((a) => a.unitId === unitId) : alunos;
+  const alunosParaGrau = alunos.filter((a) => (!unitId || a.unitId === unitId) && noPeriodo(a) && (!studentId || a.id === studentId));
   const porGrau = useMemo(() => {
     const counts = {};
     GRAUS.forEach((g) => (counts[g] = 0));
@@ -379,7 +443,14 @@ export default function Dashboard({ units, students, classes, attendance }) {
   // ---- Hoje ----
   const hoje = todayISO();
   const hojeResumo = useMemo(() => {
-    const aulasHoje = classes.filter((c) => c.date === hoje && (!unitId || c.unitId === unitId) && (!periodo || c.period === periodo));
+    const aulasHoje = classes.filter(
+      (c) =>
+        c.date === hoje &&
+        (!unitId || c.unitId === unitId) &&
+        (!periodo || c.period === periodo) &&
+        (!teacherId || c.teacherId === teacherId) &&
+        (!selectedStudent || c.unitId === selectedStudent.unitId)
+    );
     const ids = new Set(aulasHoje.map((c) => c.id));
     const presHoje = attendance.filter((a) => ids.has(a.classId));
     const idsTodasHoje = new Set(classes.filter((c) => c.date === hoje).map((c) => c.id));
@@ -400,7 +471,7 @@ export default function Dashboard({ units, students, classes, attendance }) {
         // que teve aula hoje nela; presente = tem presença hoje (em qualquer aula)
         const periodosHoje = new Set(aulasU.map((c) => c.period));
         const esperados = alunos.filter(
-          (a) => a.unitId === u.id && (a.status || "aprovado") === "aprovado" && (!a.periodo || periodosHoje.has(a.periodo)) && noPeriodo(a)
+          (a) => a.unitId === u.id && (a.status || "aprovado") === "aprovado" && (!a.periodo || periodosHoje.has(a.periodo)) && noPeriodo(a) && (!studentId || a.id === studentId)
         );
         const presentesHoje = new Set(attendance.filter((a) => idsTodasHoje.has(a.classId)).map((a) => a.studentId));
         const presentes = esperados.filter((a) => presentesHoje.has(a.id)).length;
@@ -416,8 +487,17 @@ export default function Dashboard({ units, students, classes, attendance }) {
         };
       })
       .filter((u) => u.aulas > 0);
-    return { aulas: contarAulas(aulasHoje), presencas: presHoje.length, porUnid };
-  }, [classes, attendance, units, unitId, hoje, students, periodo, alunos]);
+    const esperadosTot = porUnid.reduce((t, u) => t + u.esperados, 0);
+    const presentesTot = porUnid.reduce((t, u) => t + u.presentes, 0);
+    return {
+      aulas: contarAulas(aulasHoje),
+      presencas: presHoje.length,
+      porUnid,
+      esperados: esperadosTot,
+      presentes: presentesTot,
+      taxa: esperadosTot ? Math.round((presentesTot / esperadosTot) * 100) : 0,
+    };
+  }, [classes, attendance, units, unitId, hoje, students, periodo, alunos, teacherId, studentId]);
 
   // ---- Alunos sem aparecer há mais de 15 dias ----
   const DIAS_AUSENTE = 15;
@@ -451,7 +531,7 @@ export default function Dashboard({ units, students, classes, attendance }) {
   const faltasResumo = useMemo(() => {
     const hojeISO = todayISO();
     const linhas = alunos
-      .filter((s) => (s.status || "aprovado") === "aprovado" && (!unitId || s.unitId === unitId) && noPeriodo(s))
+      .filter((s) => (s.status || "aprovado") === "aprovado" && (!unitId || s.unitId === unitId) && noPeriodo(s) && (!studentId || s.id === studentId))
       .map((s) => {
         const faltas = contarFaltas(s, classes, attendance, hojeISO);
         const aviso = avisoFaltas(s.grau, faltas);
@@ -472,7 +552,7 @@ export default function Dashboard({ units, students, classes, attendance }) {
       .filter((l) => ["75", "100", "analise", "excedeu"].includes(l.faixa))
       .sort((a, b) => b.faltas / b.limite - a.faltas / a.limite);
     return { total: linhas.length, contagem, criticos };
-  }, [alunos, classes, attendance, units, unitId, periodo]);
+  }, [alunos, classes, attendance, units, unitId, periodo, studentId]);
 
   return (
     <div className="flex flex-col gap-6 max-w-4xl">
@@ -509,167 +589,49 @@ export default function Dashboard({ units, students, classes, attendance }) {
         <EmptyState text="Ainda não há aulas registradas. Os números de presença aparecem aqui assim que a primeira aula for marcada." />
       ) : (
         <>
-          <div>
-            <SectionTitle>Hoje — {fmtDate(hoje)}</SectionTitle>
-            <div style={{ background: C.bgPanel, borderColor: C.line }} className="border rounded-md px-4 py-3 text-sm">
-              {hojeResumo.aulas === 0 ? (
-                <span style={{ color: C.textFaint }}>Nenhuma aula registrada hoje ainda.</span>
-              ) : (
-                <>
-                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-                    {hojeResumo.porUnid.map((u) => (
-                      <div key={u.id} className="flex flex-col items-center text-center gap-1">
-                        <div style={{ color: C.text }} className="font-semibold">
-                          {u.name}
-                        </div>
-                        <RoscaFrequencia taxa={u.taxa} presentes={u.presentes} esperados={u.esperados} />
-                        <div style={{ color: C.textFaint }} className="text-xs">
-                          {u.presentes} de {u.esperados} aluno(s) da unidade presentes
-                        </div>
-                        <details className="text-xs w-full">
-                          <summary style={{ color: C.textDim }} className="cursor-pointer">
-                            {u.presencas} presença(s) no total · ver turmas
-                          </summary>
-                          <div className="mt-1 flex flex-col gap-0.5 text-left">
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <div>
+              <SectionTitle>Frequência de hoje — {fmtDate(hoje)}</SectionTitle>
+              <div style={{ background: C.bgPanel, borderColor: C.line }} className="border rounded-md p-4 h-full">
+                {hojeResumo.aulas === 0 ? (
+                  <div style={{ color: C.textFaint }} className="text-sm text-center py-6">
+                    Nenhuma aula registrada hoje nesse recorte.
+                  </div>
+                ) : (
+                  <div className="flex flex-col sm:flex-row items-center gap-4">
+                    <RoscaHoje porUnid={hojeResumo.porUnid} taxa={hojeResumo.taxa} presentes={hojeResumo.presentes} esperados={hojeResumo.esperados} />
+                    <div className="flex flex-col gap-2 text-sm w-full">
+                      {hojeResumo.porUnid.map((u, i) => (
+                        <div key={u.id}>
+                          <div className="flex items-center gap-2">
+                            <span style={{ background: CORES_UNIDADES[i % CORES_UNIDADES.length] }} className="w-3 h-3 rounded-sm shrink-0" />
+                            <span style={{ color: C.textDim }} className="flex-1">
+                              {u.name}
+                            </span>
+                            <span style={{ color: C.text }} className="font-semibold tabular-nums text-xs">
+                              {u.presentes} de {u.esperados} · {u.taxa}%
+                            </span>
+                          </div>
+                          <details className="text-xs pl-5">
+                            <summary style={{ color: C.textFaint }} className="cursor-pointer">
+                              {u.presencas} presença(s) no total · ver turmas
+                            </summary>
                             {u.turmas.map((t) => (
                               <div key={t.id} style={{ color: C.textFaint }}>
                                 {t.period} · {t.teacherName}: {t.presencas}
                               </div>
                             ))}
-                          </div>
-                        </details>
-                      </div>
-                    ))}
+                          </details>
+                        </div>
+                      ))}
+                    </div>
                   </div>
-                  <div style={{ color: C.textFaint }} className="text-xs mt-3">
-                    Frequência de hoje = alunos cadastrados na unidade (no período que teve aula hoje) que marcaram presença hoje.
-                    O total de presenças inclui professores e alunos de outras unidades.
-                  </div>
-                </>
-              )}
-            </div>
-          </div>
-
-          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3">
-            <div className="col-span-2 sm:col-span-1">
-              <StatCard label="Total de alunos" value={totalAlunos} />
-            </div>
-            <StatCard label="Total de aulas" value={totalAulas} />
-            <StatCard label="Total de presenças" value={totalPresencas} />
-            <StatCard label="Total de faltas" value={totalFaltas} />
-            <StatCard label="Média por aula" value={mediaPorAula} />
-          </div>
-          {presencasDeProfessores > 0 && (
-            <div style={{ color: C.textFaint }} className="text-xs -mt-3">
-              * {presencasDeProfessores} dessas presenças são de professores confirmando a própria participação — por isso o total acima
-              pode ser maior que a soma da tabela "Por aluno" abaixo, que conta só quem é Tipo=Aluno.
-            </div>
-          )}
-
-          <div>
-            <div className="flex items-center justify-between mb-2">
-              <SectionTitle>
-                Presenças por {GRANULARIDADES.find((g) => g.value === granularidade)?.label.toLowerCase()}
-                {selectedStudent ? ` — ${selectedStudent.name}` : professorSel ? ` — aulas de ${professorSel.name}` : ""}
-              </SectionTitle>
-              <button onClick={() => setShowGranularidade((v) => !v)} style={{ color: C.textFaint }} className="text-xs underline underline-offset-2 shrink-0 ml-2">
-                mudar visualização
-              </button>
-            </div>
-            {showGranularidade && (
-              <div className="flex gap-1.5 mb-3">
-                {GRANULARIDADES.map((g) => (
-                  <button
-                    key={g.value}
-                    onClick={() => setGranularidade(g.value)}
-                    style={{
-                      background: granularidade === g.value ? C.red : C.bgRaised,
-                      borderColor: granularidade === g.value ? C.red : C.line,
-                      color: granularidade === g.value ? C.text : C.textDim,
-                    }}
-                    className="border rounded-md px-3 py-1.5 text-xs font-medium"
-                  >
-                    {g.label}
-                  </button>
-                ))}
+                )}
               </div>
-            )}
-            <div style={{ color: C.textFaint }} className="text-xs mb-2">
-              {granularidade === "dia"
-                ? mesAno
-                  ? "Cada ponto é um dia com aula no mês escolhido (respeita unidade/professor/aluno)."
-                  : "Cada ponto é um dia com aula (últimos 31 dias com aula; respeita unidade/professor/aluno)."
-                : "Não considera o filtro de mês/ano — mostra a evolução completa (respeitando unidade/professor/aluno)."}
             </div>
-            <div style={{ background: C.bgPanel, borderColor: C.line }} className="border rounded-md p-4">
-              {chartData.length === 0 ? (
-                <div style={{ color: C.textFaint }} className="text-sm text-center py-6">
-                  Sem aulas nesse recorte ainda.
-                </div>
-              ) : (
-                <GraficoLinha pontos={chartData} />
-              )}
-            </div>
-          </div>
-
-          {porUnidade.length > 0 && (
-            <div>
-              <SectionTitle>Por unidade</SectionTitle>
-              <div style={{ background: C.bgPanel, borderColor: C.line }} className="border rounded-md overflow-hidden">
-                <table className="w-full text-sm">
-                  <thead>
-                    <tr style={{ color: C.textFaint, borderColor: C.lineSoft }} className="border-b text-left text-xs">
-                      <th className="font-medium px-4 py-2">Unidade</th>
-                      <th className="font-medium px-4 py-2 text-right">Aulas</th>
-                      <th className="font-medium px-4 py-2 text-right">Presenças</th>
-                      <th className="font-medium px-4 py-2 text-right">Média/aula</th>
-                      <th className="font-medium px-4 py-2 text-right">Frequência</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {porUnidade.map((u) => (
-                      <tr
-                        key={u.id}
-                        onClick={() => {
-                          setUnitId(u.id);
-                          setStudentId("");
-                          window.scrollTo({ top: 0, behavior: "smooth" });
-                        }}
-                        style={{ borderColor: C.lineSoft, cursor: "pointer" }}
-                        className="border-b last:border-0 hover:opacity-80"
-                      >
-                        <td style={{ color: C.text }} className="px-4 py-2.5 underline underline-offset-2 decoration-dotted">
-                          {u.name}
-                        </td>
-                        <td style={{ color: C.textDim }} className="px-4 py-2.5 text-right">
-                          {u.aulas}
-                        </td>
-                        <td style={{ color: C.textDim }} className="px-4 py-2.5 text-right">
-                          {u.presencas}
-                        </td>
-                        <td style={{ color: C.brass }} className="px-4 py-2.5 text-right font-semibold">
-                          {u.media}
-                        </td>
-                        <td style={{ color: C.text }} className="px-4 py-2.5 text-right font-semibold">
-                          {u.taxa === null ? "—" : `${u.taxa}%`}
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-              {!unitId && (
-                <div style={{ color: C.textFaint }} className="text-xs mt-1.5">
-                  Toque em uma unidade para ver só ela.
-                </div>
-              )}
-            </div>
-          )}
-
-          {!studentId && (
             <div>
               <SectionTitle>Limite de faltas para graduação</SectionTitle>
-              <div style={{ background: C.bgPanel, borderColor: C.line }} className="border rounded-md p-4">
+              <div style={{ background: C.bgPanel, borderColor: C.line }} className="border rounded-md p-4 h-full">
                 {faltasResumo.total === 0 ? (
                   <div style={{ color: C.textFaint }} className="text-sm text-center py-3">
                     Nenhum aluno aprovado nesse recorte.
@@ -759,9 +721,126 @@ export default function Dashboard({ units, students, classes, attendance }) {
                   </>
                 )}
               </div>
-              <div style={{ color: C.textFaint }} className="text-xs mt-1.5">
-                Falta = dia com aula na unidade e período do aluno sem presença dele. Conta desde 02/12/2026 ou desde a última mudança de grau.
+            </div>
+
+          </div>
+          <div style={{ color: C.textFaint }} className="text-xs -mt-3">
+            Frequência de hoje = alunos cadastrados na unidade (no período que teve aula hoje) que marcaram presença hoje; o cinza é
+            quem ainda não veio. Faltas = dia com aula na unidade e período do aluno sem presença dele, desde 02/12/2026 ou desde a última
+            mudança de grau (é um total acumulado: não muda com o filtro de mês nem de professor).
+          </div>
+
+          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3">
+            <div className="col-span-2 sm:col-span-1">
+              <StatCard label="Total de alunos" value={totalAlunos} />
+            </div>
+            <StatCard label="Total de aulas" value={totalAulas} />
+            <StatCard label="Total de presenças" value={totalPresencas} />
+            <StatCard label="Total de faltas" value={totalFaltas} />
+            <StatCard label="Média por aula" value={mediaPorAula} />
+          </div>
+          {presencasDeProfessores > 0 && (
+            <div style={{ color: C.textFaint }} className="text-xs -mt-3">
+              * {presencasDeProfessores} dessas presenças são de professores confirmando a própria participação — por isso o total acima
+              pode ser maior que a soma da tabela "Por aluno" abaixo, que conta só quem é Tipo=Aluno.
+            </div>
+          )}
+
+          <div>
+            <div className="flex items-center justify-between mb-2">
+              <SectionTitle>
+                Presenças por {GRANULARIDADES.find((g) => g.value === granularidade)?.label.toLowerCase()}
+                {selectedStudent ? ` — ${selectedStudent.name}` : professorSel ? ` — aulas de ${professorSel.name}` : ""}
+              </SectionTitle>
+              <button onClick={() => setShowGranularidade((v) => !v)} style={{ color: C.textFaint }} className="text-xs underline underline-offset-2 shrink-0 ml-2">
+                mudar visualização
+              </button>
+            </div>
+            {showGranularidade && (
+              <div className="flex gap-1.5 mb-3">
+                {GRANULARIDADES.map((g) => (
+                  <button
+                    key={g.value}
+                    onClick={() => setGranularidade(g.value)}
+                    style={{
+                      background: granularidade === g.value ? C.red : C.bgRaised,
+                      borderColor: granularidade === g.value ? C.red : C.line,
+                      color: granularidade === g.value ? C.text : C.textDim,
+                    }}
+                    className="border rounded-md px-3 py-1.5 text-xs font-medium"
+                  >
+                    {g.label}
+                  </button>
+                ))}
               </div>
+            )}
+            <div style={{ color: C.textFaint }} className="text-xs mb-2">
+              {granularidade === "dia"
+                ? "Cada ponto é um dia com aula (respeita todos os filtros; sem mês escolhido, mostra os últimos 31 dias com aula)."
+                : "Respeita todos os filtros acima."}
+            </div>
+            <div style={{ background: C.bgPanel, borderColor: C.line }} className="border rounded-md p-4">
+              {chartData.length === 0 ? (
+                <div style={{ color: C.textFaint }} className="text-sm text-center py-6">
+                  Sem aulas nesse recorte ainda.
+                </div>
+              ) : (
+                <GraficoLinha pontos={chartData} />
+              )}
+            </div>
+          </div>
+
+          {porUnidade.length > 0 && (
+            <div>
+              <SectionTitle>Por unidade</SectionTitle>
+              <div style={{ background: C.bgPanel, borderColor: C.line }} className="border rounded-md overflow-hidden">
+                <table className="w-full text-sm">
+                  <thead>
+                    <tr style={{ color: C.textFaint, borderColor: C.lineSoft }} className="border-b text-left text-xs">
+                      <th className="font-medium px-4 py-2">Unidade</th>
+                      <th className="font-medium px-4 py-2 text-right">Aulas</th>
+                      <th className="font-medium px-4 py-2 text-right">Presenças</th>
+                      <th className="font-medium px-4 py-2 text-right">Média/aula</th>
+                      <th className="font-medium px-4 py-2 text-right">Frequência</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {porUnidade.map((u) => (
+                      <tr
+                        key={u.id}
+                        onClick={() => {
+                          setUnitId(u.id);
+                          setStudentId("");
+                          window.scrollTo({ top: 0, behavior: "smooth" });
+                        }}
+                        style={{ borderColor: C.lineSoft, cursor: "pointer" }}
+                        className="border-b last:border-0 hover:opacity-80"
+                      >
+                        <td style={{ color: C.text }} className="px-4 py-2.5 underline underline-offset-2 decoration-dotted">
+                          {u.name}
+                        </td>
+                        <td style={{ color: C.textDim }} className="px-4 py-2.5 text-right">
+                          {u.aulas}
+                        </td>
+                        <td style={{ color: C.textDim }} className="px-4 py-2.5 text-right">
+                          {u.presencas}
+                        </td>
+                        <td style={{ color: C.brass }} className="px-4 py-2.5 text-right font-semibold">
+                          {u.media}
+                        </td>
+                        <td style={{ color: C.text }} className="px-4 py-2.5 text-right font-semibold">
+                          {u.taxa === null ? "—" : `${u.taxa}%`}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+              {!unitId && (
+                <div style={{ color: C.textFaint }} className="text-xs mt-1.5">
+                  Toque em uma unidade para ver só ela.
+                </div>
+              )}
             </div>
           )}
 
@@ -835,6 +914,11 @@ export default function Dashboard({ units, students, classes, attendance }) {
                         </td>
                         <td style={{ color: C.textDim }} className="px-4 py-2.5 text-right">
                           {r.presencas}
+                          {r.extras > 0 && (
+                            <div style={{ color: C.textFaint }} className="text-xs" title="Presenças em dias sem aula da unidade/período do cadastro dele">
+                              +{r.extras} em outra turma
+                            </div>
+                          )}
                         </td>
                         <td className="px-4 py-2.5 text-right">
                           {r.taxa === null ? <span style={{ color: C.textFaint }}>—</span> : <TaxaBar taxa={r.taxa} />}
@@ -954,8 +1038,46 @@ export default function Dashboard({ units, students, classes, attendance }) {
 
           {selectedStudent && (
             <div>
+              <SectionTitle>
+                Dias com aula — {units.find((u) => u.id === selectedStudent.unitId)?.name || "—"}
+                {selectedStudent.periodo ? ` · ${selectedStudent.periodo}` : ""}
+              </SectionTitle>
+              <div style={{ background: C.bgPanel, borderColor: C.line }} className="border rounded-md overflow-hidden">
+                {diasDoAluno.length === 0 && (
+                  <div style={{ color: C.textFaint }} className="text-sm px-4 py-6 text-center">
+                    Nenhum dia com aula na unidade e período dele nesse recorte.
+                  </div>
+                )}
+                {diasDoAluno.map((d) => (
+                  <div key={d.date} style={{ borderColor: C.lineSoft }} className="border-b last:border-0 flex items-center justify-between px-4 py-2 text-sm">
+                    <span style={{ color: C.text }}>{fmtDate(d.date)}</span>
+                    {d.presenca ? (
+                      <span style={{ color: C.oliveBright }} className="text-xs text-right">
+                        Presente · {d.presenca.unitName} · {d.presenca.period}
+                      </span>
+                    ) : d.date >= hoje ? (
+                      <span style={{ color: C.textFaint }} className="text-xs">
+                        Hoje (ainda não conta)
+                      </span>
+                    ) : (
+                      <span style={{ color: C.red }} className="text-xs font-semibold">
+                        Falta
+                      </span>
+                    )}
+                  </div>
+                ))}
+              </div>
+              <div style={{ color: C.textFaint }} className="text-xs mt-1.5">
+                São estes os "Dias com aula" da tabela por aluno: só a unidade e o período do cadastro dele. Presença em outra unidade no mesmo
+                dia também vale.
+              </div>
+            </div>
+          )}
+
+          {pessoaHistorico && (
+            <div>
               <div className="flex items-center justify-between mb-2 gap-2">
-                <SectionTitle>Histórico de presenças — {selectedStudent.name}</SectionTitle>
+                <SectionTitle>Histórico de presenças — {pessoaHistorico.name}</SectionTitle>
                 {historicoAluno.some((h) => h.photoUrl) && (
                   <button
                     onClick={() => setVerFotos(true)}
@@ -994,7 +1116,7 @@ export default function Dashboard({ units, students, classes, attendance }) {
         </>
       )}
 
-      {verFotos && selectedStudent && (
+      {verFotos && pessoaHistorico && (
         <div onClick={() => setVerFotos(false)} style={{ background: "rgba(0,0,0,0.75)" }} className="fixed inset-0 z-50 flex items-start justify-center p-4 overflow-y-auto">
           <div
             onClick={(e) => e.stopPropagation()}
@@ -1003,7 +1125,7 @@ export default function Dashboard({ units, students, classes, attendance }) {
           >
             <div className="flex items-center justify-between mb-3 gap-2">
               <div style={{ color: C.text }} className="font-semibold text-sm">
-                Fotos de presença — {selectedStudent.name}
+                Fotos de presença — {pessoaHistorico.name}
               </div>
               <button onClick={() => setVerFotos(false)} style={{ color: C.textDim }} className="text-xs underline underline-offset-2">
                 Fechar

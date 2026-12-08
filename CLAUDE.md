@@ -69,8 +69,12 @@ disso: fechar o app/aba e abrir de novo (ou limpar dados do site no Chrome).
   "Presenças por dia" (padrão: dia) e, com professor no filtro, a lista "Onde X deu aula".
   Com unidade no filtro, a tabela por aluno inclui quem treinou nela sendo de outra unidade ("treinou aqui",
   só presenças, sem frequência). Filtro de período: aulas desse período e alunos com esse período no cadastro.
-  "Hoje": rosca por unidade = alunos aprovados da unidade (no período que teve aula hoje) presentes hoje.
-  Aluno no filtro: "Total de aulas" = dias com aula na unidade+período dele; botão "Ver fotos" no histórico.
+  Todos os gráficos respeitam todos os filtros (exceto faltas, que são acumuladas: não mudam com mês/professor).
+  "Frequência de hoje": rosca única (fatia por unidade = alunos da unidade presentes; cinza = ausentes),
+  lado a lado com "Limite de faltas para graduação".
+  Tabela por aluno: Presenças = dias com aula dele em que esteve presente; "+N em outra turma" = extras.
+  Aluno no filtro: "Total de aulas" = dias com aula na unidade+período dele; lista "Dias com aula" com
+  Presente/Falta; histórico com "Ver fotos". Professor no filtro: histórico e fotos das presenças dele.
   Cartão "E-mail de recuperação" no perfil tem "Reenviar link" e mostra o código do erro do Firebase.
 - Recusa de cadastro (admin e professor): abre a janela "Motivo da recusa" (campo opcional). O motivo
   fica em `recusas/{uid}` e a pessoa vê ao entrar de novo, com o pedido para procurar quem recusou
