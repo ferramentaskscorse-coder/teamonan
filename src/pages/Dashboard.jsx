@@ -55,9 +55,8 @@ function frequenciaDe(pessoa, aulas, diasPresente) {
 
 const CORES_UNIDADES = ["#7C8F58", "#BB8C43", "#5B8DB8", "#C0679A", "#D9772B", "#8A7FD1"];
 
-// Rosca única: cada unidade é uma fatia do tamanho dos alunos esperados dela;
-// a parte forte são os presentes e a parte apagada, quem faltou. Passando o
-// mouse (ou tocando) aparece "Unidade: X% (presentes de esperados)".
+// Rosca única: uma fatia por unidade, do tamanho dos alunos esperados dela.
+// Passando o mouse (ou tocando) aparece "Unidade: X% (presentes de esperados)".
 function RoscaHoje({ porUnid, taxa, presentes, esperados }) {
   const [tip, setTip] = useState(null);
   const r = 38;
@@ -102,13 +101,9 @@ function RoscaHoje({ porUnid, taxa, presentes, esperados }) {
         <circle cx="50" cy="50" r={r - 7} fill="transparent" onMouseEnter={() => setTip(null)} />
         {esperados > 0 &&
           porUnid.map((u, i) => {
-            const cor = CORES_UNIDADES[i % CORES_UNIDADES.length];
-            const lenPres = (u.presentes / esperados) * circ;
-            const lenAus = ((u.esperados - u.presentes) / esperados) * circ;
-            return [
-              lenPres > 0 ? arco(`${u.id}-p`, lenPres, cor, 1, u) : null,
-              lenAus > 0 ? arco(`${u.id}-a`, lenAus, cor, 0.25, u) : null,
-            ];
+            // uma fatia por unidade, do tamanho da turma esperada dela
+            const len = (u.esperados / esperados) * circ;
+            return len > 0 ? arco(u.id, len, CORES_UNIDADES[i % CORES_UNIDADES.length], 1, u) : null;
           })}
         <text x="50" y="50" textAnchor="middle" fill={C.text} fontSize="16" fontWeight="700" pointerEvents="none">
           {taxa}%
@@ -738,8 +733,8 @@ export default function Dashboard({ units, students, classes, attendance }) {
 
           </div>
           <div style={{ color: C.textFaint }} className="text-xs -mt-3">
-            Frequência de hoje = alunos cadastrados na unidade (no período que teve aula hoje) que marcaram presença hoje; a parte apagada de cada cor é
-            quem ainda não veio. Faltas = dia com aula na unidade e período do aluno sem presença dele, desde 02/12/2026 ou desde a última
+            Frequência de hoje = alunos cadastrados na unidade (no período que teve aula hoje) que marcaram presença hoje (cada cor é uma unidade;
+            passe o mouse para ver a porcentagem dela). Faltas = dia com aula na unidade e período do aluno sem presença dele, desde 02/12/2026 ou desde a última
             mudança de grau (é um total acumulado: não muda com o filtro de mês nem de professor).
           </div>
 
