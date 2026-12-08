@@ -93,8 +93,15 @@ disso: fechar o app/aba e abrir de novo (ou limpar dados do site no Chrome).
   fica em `recusas/{uid}` e a pessoa vê ao entrar de novo, com o pedido para procurar quem recusou
   (professor pelo nome/unidade; admin aparece como "mestre Onan", constante `NOME_MESTRE` em
   `src/data.js`). O aviso some quando ela manda um cadastro novo. Sem e-mail (decisão da Karen).
-- Aba "Alunos e Professores" (admin) lista só aprovados (sem status conta como aprovado); pendentes
-  ficam só na aba Aprovações.
+- Aba "Alunos e Professores" (admin) lista aprovados (sem status conta como aprovado) e bloqueados;
+  pendentes ficam só na aba Aprovações.
+- Bloquear acesso (cadeado na lista de Alunos e Professores, janela `BloqueioModal` em Cadastros.jsx;
+  `bloquearStudent`/`desbloquearStudent` em `src/data.js`): `status:"bloqueado"` + `bloqueadoEm` +
+  `bloqueadoMotivo` (opcional, só equipe vê). Bloqueado ao entrar vê só "Acesso bloqueado" + Sair; não
+  marca presença (regra `approvedSelf` já exige aprovado); some das listas de presença e de professores
+  (o filtro do Painel ainda mostra professor bloqueado, para histórico) e das contas do Painel. Professor
+  bloqueado perde `roles/{uid}`; desbloquear volta a aprovado e recria o role. Editar pelo lápis não
+  recria o role de quem está bloqueado. Sem mudança em `firestore.rules`.
 - Cadastro presencial (admin em "Alunos e Professores" e professor no cartão "Cadastrar aluno
   presencialmente"): botão que abre a janela `CadastroPresencialModal` (`src/CadastroPresencial.jsx`)
   com os mesmos campos/validações do autocadastro + "Preencher por voz"; entra aprovado; bloqueia

@@ -99,6 +99,27 @@ export default function AlunoHome({ onBack }) {
     return <CompleteCadastro units={units} onLogout={handleLogout} recusa={recusa} />;
   }
 
+  // Acesso bloqueado pela equipe (cadeado em Alunos e Professores): só o aviso.
+  if (me.status === "bloqueado") {
+    return (
+      <div style={{ background: C.bg }} className="w-full min-h-screen flex items-center justify-center p-4">
+        <div style={{ background: C.bgPanel, borderColor: C.line }} className="border rounded-md p-6 max-w-sm w-full flex flex-col gap-3 text-center items-center">
+          <img src={logo} alt="Team Onan" className="w-14 h-14 rounded-full object-cover" style={{ border: `1.5px solid ${C.red}` }} />
+          <div style={{ color: C.red }} className="font-bold text-base">
+            Acesso bloqueado
+          </div>
+          <div style={{ color: C.textDim }} className="text-sm leading-relaxed">
+            O seu acesso ao app da Team Onan foi bloqueado. Se tiver alguma dúvida, procure o {NOME_MESTRE}.
+          </div>
+          <button onClick={handleLogout} style={{ background: C.bgRaised, borderColor: C.line, color: C.text }} className="border rounded-md px-4 py-2 text-sm font-medium flex items-center gap-1.5">
+            <LogOut size={14} />
+            Sair
+          </button>
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div style={{ background: C.bg }} className="w-full min-h-screen flex flex-col">
       <div style={{ background: C.bgPanel, borderColor: C.line }} className="border-b flex items-center justify-between px-4 py-3 sm:px-6">
@@ -744,7 +765,7 @@ function TurmaCard({ me, units, students, classes, attendance }) {
   const retroativa = !!date && date < todayISO();
   const faltaJustificativa = retroativa && !justificativa.trim();
   const currentClass = classes.find((c) => c.unitId === unitId && c.period === periodo && c.teacherId === me.id && c.date === date);
-  const roster = students.filter((s) => s.unitId === unitId).sort((a, b) => a.name.localeCompare(b.name, "pt-BR"));
+  const roster = students.filter((s) => s.unitId === unitId && s.status !== "bloqueado").sort((a, b) => a.name.localeCompare(b.name, "pt-BR"));
 
   function registroDe(personId) {
     if (!currentClass) return null;
