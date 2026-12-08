@@ -2,7 +2,7 @@ import { useState, useMemo } from "react";
 import { C, GRAUS, PERIODS, fmtDate, todayISO, somarDias, FUSO } from "../theme";
 import { professoresComMestre, MESTRE } from "../data";
 import { Select, EmptyState, StatCard, SectionTitle, TaxaBar } from "../ui";
-import { avisoFaltas, contarFaltas, limitesFaltas } from "../faltas";
+import { avisoFaltas, contarFaltas, limitesFaltas, FALTAS_INICIO } from "../faltas";
 
 const MESES = ["Jan", "Fev", "Mar", "Abr", "Mai", "Jun", "Jul", "Ago", "Set", "Out", "Nov", "Dez"];
 
@@ -484,6 +484,73 @@ export default function Dashboard({ units, students, classes, attendance }) {
       ? fmtDate(valorData)
       : "todas as datas";
 
+  // ---- Tabelona "Presenças e faltas por pessoa" (topo do Painel) ----
+  // Presenças = todas as presenças da pessoa, em qualquer unidade/período (respeita
+  // o filtro de data). Faltas = dias com aula na unidade + período do cadastro, desde
+  // 02/12/2026, sem presença dela em nenhuma aula do dia (professor: dar aula também
+  // conta como presente); hoje não conta. Unidade/período do filtro = os do cadastro.
+  const [ordemPessoas, setOrdemPessoas] = useState({ campo: "name", desc: false });
+  const pessoasResumo = useMemo(() => {
+    const linhas = students
+      .filter(
+        (s) =>
+          (s.status || "aprovado") === "aprovado" &&
+          (!unitId || s.unitId === unitId) &&
+          noPeriodo(s) &&
+          (!studentId || s.id === studentId) &&
+          (!teacherId || s.id === teacherId)
+      )
+      .map((s) => {
+        const ehProf = s.tipo === "professor";
+        const minhas = attendance.filter((a) => a.studentId === s.id && naData(classById.get(a.classId)?.date || ""));
+        let presencas = minhas.length;
+        const presente = new Set(diasTodos(s.id));
+        if (ehProf) {
+          // aula dada também é presença dele (1 por dia + período, sem contar de novo se ele já marcou)
+          const marcados = new Set(minhas.map((a) => classById.get(a.classId)).map((c) => `${c.date}|${c.period}`));
+          for (const c of classes) {
+            if (c.teacherId !== s.id) continue;
+            presente.add(c.date);
+            const k = `${c.date}|${c.period}`;
+            if (naData(c.date) && !marcados.has(k)) {
+              marcados.add(k);
+              presencas++;
+            }
+          }
+        }
+        let faltas = 0;
+        if (s.unitId && s.periodo) {
+          const dias = new Set(
+            classes
+              .filter((c) => c.unitId === s.unitId && c.period === s.periodo && c.date >= FALTAS_INICIO && c.date < hoje && naData(c.date))
+              .map((c) => c.date)
+          );
+          for (const d of dias) if (!presente.has(d)) faltas++;
+        }
+        return {
+          id: s.id,
+          name: s.name || "",
+          tipo: ehProf ? "Professor" : "Aluno",
+          unitName: units.find((u) => u.id === s.unitId)?.name || "—",
+          periodo: s.periodo || "",
+          presencas,
+          faltas,
+        };
+      });
+    const { campo, desc } = ordemPessoas;
+    const fator = desc ? -1 : 1;
+    return linhas.sort((a, b) => {
+      const va = a[campo];
+      const vb = b[campo];
+      const r = typeof va === "number" ? va - vb : String(va).localeCompare(String(vb), "pt-BR");
+      return r * fator || a.name.localeCompare(b.name, "pt-BR");
+    });
+  }, [students, attendance, classes, classById, diasPresenteTodos, units, unitId, periodo, studentId, teacherId, modoData, valorData, hoje, ordemPessoas]);
+  function ordenarPor(campo) {
+    setOrdemPessoas((o) => (o.campo === campo ? { campo, desc: !o.desc } : { campo, desc: campo === "presencas" || campo === "faltas" }));
+  }
+  const setaOrdem = (campo) => (ordemPessoas.campo === campo ? (ordemPessoas.desc ? " ↓" : " ↑") : "");
+
   // ---- Alunos sem aparecer há mais de 15 dias ----
   const DIAS_AUSENTE = 15;
   const ausentes = useMemo(() => {
@@ -600,6 +667,69 @@ export default function Dashboard({ units, students, classes, attendance }) {
         <EmptyState text="Ainda não há aulas registradas. Os números de presença aparecem aqui assim que a primeira aula for marcada." />
       ) : (
         <>
+          <div>
+            <SectionTitle>Presenças e faltas por pessoa{rotuloData !== "todas as datas" ? ` — ${rotuloData}` : ""}</SectionTitle>
+            <div style={{ background: C.bgPanel, borderColor: C.line }} className="border rounded-md overflow-auto max-h-[480px]">
+              {pessoasResumo.length === 0 ? (
+                <div style={{ color: C.textFaint }} className="text-sm px-4 py-6 text-center">
+                  Ninguém nesse recorte.
+                </div>
+              ) : (
+                <table className="w-full text-sm">
+                  <thead style={{ background: C.bgPanel }} className="sticky top-0">
+                    <tr style={{ color: C.textFaint, borderColor: C.lineSoft }} className="border-b text-left text-xs">
+                      {[
+                        ["name", "Nome", ""],
+                        ["tipo", "Tipo", ""],
+                        ["unitName", "Unidade (cadastro)", ""],
+                        ["presencas", "Presenças", "text-right"],
+                        ["faltas", "Faltas", "text-right"],
+                      ].map(([campo, label, cls]) => (
+                        <th
+                          key={campo}
+                          style={campo === "name" ? { background: C.bgPanel } : undefined}
+                          className={`font-medium px-4 py-2 whitespace-nowrap ${cls} ${campo === "name" ? "sticky left-0 z-10" : ""}`}
+                        >
+                          <button onClick={() => ordenarPor(campo)} className="hover:opacity-80">
+                            {label}
+                            {setaOrdem(campo)}
+                          </button>
+                        </th>
+                      ))}
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {pessoasResumo.map((r) => (
+                      <tr key={r.id} style={{ borderColor: C.lineSoft }} className="border-b last:border-0">
+                        <td style={{ color: C.text, background: C.bgPanel }} className="px-4 py-2 min-w-[150px] max-w-[180px] sticky left-0">
+                          {r.name}
+                        </td>
+                        <td style={{ color: r.tipo === "Professor" ? C.brass : C.textDim }} className="px-4 py-2 whitespace-nowrap">
+                          {r.tipo}
+                        </td>
+                        <td style={{ color: C.textDim }} className="px-4 py-2 whitespace-nowrap">
+                          {r.unitName}
+                          {r.periodo && <span style={{ color: C.textFaint }}> · {r.periodo}</span>}
+                        </td>
+                        <td style={{ color: C.oliveBright }} className="px-4 py-2 text-right font-semibold tabular-nums">
+                          {r.presencas}
+                        </td>
+                        <td style={{ color: r.faltas ? C.red : C.textFaint }} className="px-4 py-2 text-right font-semibold tabular-nums">
+                          {r.faltas}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              )}
+            </div>
+            <div style={{ color: C.textFaint }} className="text-xs mt-1.5">
+              {pessoasResumo.length} pessoa(s). Presenças = todas as presenças marcadas, em qualquer unidade e período (para professor, aula dada também conta). Faltas = dias com aula na
+              unidade e no período do cadastro sem presença em nenhuma aula do dia (desde 02/12/2026; hoje não conta; professor que deu aula conta
+              como presente). Toque no título de uma coluna para ordenar.
+            </div>
+          </div>
+
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             <div className="flex flex-col">
               <SectionTitle>Frequência — {rotuloData}</SectionTitle>
