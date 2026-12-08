@@ -727,7 +727,8 @@ function TurmaCard({ me, units, students, classes, attendance }) {
       if (a.studentId !== personId) return false;
       const cls = classes.find((c) => c.id === a.classId);
       if (!cls) return false;
-      if (cls.date !== date || cls.period !== periodo) return false;
+      // regra: 1 presença por dia por pessoa (qualquer período/professor/unidade)
+      if (cls.date !== date) return false;
       if (currentClass && cls.id === currentClass.id) return false;
       return true;
     });
@@ -735,7 +736,7 @@ function TurmaCard({ me, units, students, classes, attendance }) {
       const cls = classes.find((c) => c.id === conflict.classId);
       const teacherName = nomeProfessor(cls.teacherId, students);
       const unitName = units.find((u) => u.id === cls.unitId)?.name || "—";
-      setPopup({ personName, teacherName, unitName });
+      setPopup({ personName, teacherName, unitName, period: cls.period });
       return;
     }
 
@@ -862,8 +863,8 @@ function TurmaCard({ me, units, students, classes, attendance }) {
               Presença já confirmada
             </div>
             <div style={{ color: C.textDim }} className="text-sm leading-relaxed">
-              {popup.personName} já foi marcado(a) presente em {fmtDate(date)} no período da {periodo.toLowerCase()}, com o professor{" "}
-              {popup.teacherName} ({popup.unitName}).
+              {popup.personName} já tem presença em {fmtDate(date)} (período da {(popup.period || "").toLowerCase()}, com o professor{" "}
+              {popup.teacherName}, {popup.unitName}). Cada pessoa só pode ter 1 presença por dia.
             </div>
             <button onClick={() => setPopup(null)} style={{ background: C.red, color: C.text }} className="mt-1 rounded-md px-4 py-2 text-sm font-semibold w-full">
               Entendi
@@ -889,7 +890,11 @@ function CheckInCard({ me, units, professores, classes, attendance }) {
   const ready = unitId && teacherId && date && periodo && photoDataUrl;
 
   const currentClass = classes.find((c) => c.unitId === unitId && c.period === periodo && c.teacherId === teacherId && c.date === date);
-  const alreadyMarked = currentClass ? attendance.some((a) => a.classId === currentClass.id && a.studentId === me.id) : false;
+  // regra: 1 presença por dia. Qualquer presença do aluno nessa data (outro
+  // período, professor ou unidade) já conta.
+  const presencaDoDia = attendance.find((a) => a.studentId === me.id && classes.find((c) => c.id === a.classId)?.date === date) || null;
+  const aulaDoDia = presencaDoDia ? classes.find((c) => c.id === presencaDoDia.classId) : null;
+  const alreadyMarked = !!presencaDoDia;
 
   async function handlePhoto(e) {
     const file = e.target.files?.[0];
@@ -915,22 +920,6 @@ function CheckInCard({ me, units, professores, classes, attendance }) {
     // o mestre ou o professor (eles lançam pela tela da equipe).
     if (date !== hoje) {
       setPopup({ dataInvalida: date < hoje ? "passada" : "futura" });
-      return;
-    }
-
-    const conflict = attendance.find((a) => {
-      if (a.studentId !== me.id) return false;
-      const cls = classes.find((c) => c.id === a.classId);
-      if (!cls) return false;
-      if (cls.date !== date || cls.period !== periodo) return false;
-      if (currentClass && cls.id === currentClass.id) return false;
-      return true;
-    });
-    if (conflict) {
-      const cls = classes.find((c) => c.id === conflict.classId);
-      const teacherName = professores.find((p) => p.id === cls.teacherId)?.name || "—";
-      const unitName = units.find((u) => u.id === cls.unitId)?.name || "—";
-      setPopup({ teacherName, unitName });
       return;
     }
 
@@ -1011,7 +1000,16 @@ function CheckInCard({ me, units, professores, classes, attendance }) {
       {alreadyMarked ? (
         <div style={{ background: C.bgRaised, color: C.oliveBright }} className="rounded-md p-3 text-sm flex items-center gap-2">
           <Check size={16} />
-          Presença já confirmada para {fmtDate(date)} · {periodo}.
+          <span>
+            <b>Presença já confirmada</b> para {fmtDate(date)}
+            {aulaDoDia && (
+              <>
+                {" "}· {aulaDoDia.period} · professor {professores.find((p) => p.id === aulaDoDia.teacherId)?.name || "—"} ·{" "}
+                {units.find((u) => u.id === aulaDoDia.unitId)?.name || "—"}
+              </>
+            )}
+            . Só pode ter 1 presença por dia.
+          </span>
         </div>
       ) : (
         <>
@@ -1068,16 +1066,7 @@ function CheckInCard({ me, units, professores, classes, attendance }) {
                     ` Se você treinou nesse dia e esqueceu de marcar, procure o ${NOME_MESTRE}${teacherName ? ` ou o professor ${teacherName}` : " ou o seu professor"} para lançar a presença.`}
                 </div>
               </>
-            ) : (
-              <>
-                <div style={{ color: C.text }} className="font-semibold">
-                  Presença já confirmada
-                </div>
-                <div style={{ color: C.textDim }} className="text-sm leading-relaxed">
-                  Você já marcou presença hoje nesse período, com o professor {popup.teacherName} ({popup.unitName}).
-                </div>
-              </>
-            )}
+            ) : null}
             <button onClick={() => setPopup(null)} style={{ background: C.red, color: C.text }} className="mt-1 rounded-md px-4 py-2 text-sm font-semibold w-full">
               Entendi
             </button>

@@ -76,6 +76,9 @@ Arquivos estáticos (ícones, manifest) ficam em `public/` (na raiz do repositó
   (admin/professor) continua lançando retroativo, mas com data anterior a hoje aparece o campo
   obrigatório "Justificativa" (`JustificativaRetroativa` em `src/ui.jsx`); a presença grava
   `retroativo`, `justificativa`, `lancadoPorTipo/Nome/Uid` e a lista mostra a justificativa.
+- 1 presença por dia por pessoa (aluno ou professor), em qualquer período/professor/unidade. Aluno vê
+  "Presença já confirmada" (com período, professor e unidade) em vez do botão; equipe vê pop-up ao tentar
+  marcar outra aula no mesmo dia. Só na tela (as regras do Firestore não checam isso).
 - Mestre Onan = conta de admin (sem cadastro em `students`), grau Preto. Aparece fixo e em primeiro
   nas listas de professor da presença (aluno, admin, filtro do Dashboard) via `professoresComMestre()`
   em `src/data.js`; aulas com ele têm `teacherId = "mestre-onan"` (`MESTRE_ID`). Não vem pré-selecionado.
