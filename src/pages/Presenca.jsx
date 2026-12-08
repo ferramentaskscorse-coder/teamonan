@@ -38,12 +38,12 @@ export default function Presenca({ units, students, classes, attendance }) {
   async function toggleAttendance(personId, personName) {
     if (!ready || busy) return;
 
-    // conflito: mesma pessoa, mesma data + período, aula diferente já registrada
+    // regra: 1 presença por dia por pessoa — conflito é qualquer outra aula na mesma data
     const conflict = attendance.find((a) => {
       if (a.studentId !== personId) return false;
       const cls = classes.find((c) => c.id === a.classId);
       if (!cls) return false;
-      if (cls.date !== selDate || cls.period !== selPeriod) return false;
+      if (cls.date !== selDate) return false;
       if (currentClass && cls.id === currentClass.id) return false;
       return true;
     });
@@ -52,7 +52,7 @@ export default function Presenca({ units, students, classes, attendance }) {
       const cls = classes.find((c) => c.id === conflict.classId);
       const teacherName = nomeProfessor(cls.teacherId, students);
       const unitName = units.find((u) => u.id === cls.unitId)?.name || "—";
-      setPopup({ personName, teacherName, unitName });
+      setPopup({ personName, teacherName, unitName, period: cls.period });
       return;
     }
 
@@ -208,8 +208,8 @@ export default function Presenca({ units, students, classes, attendance }) {
               Presença já confirmada
             </div>
             <div style={{ color: C.textDim }} className="text-sm leading-relaxed">
-              {popup.personName} já foi marcado(a) presente em {fmtDate(selDate)} no período da {selPeriod.toLowerCase()}, com o professor{" "}
-              {popup.teacherName} ({popup.unitName}).
+              {popup.personName} já tem presença em {fmtDate(selDate)} (período da {(popup.period || "").toLowerCase()}, com o professor{" "}
+              {popup.teacherName}, {popup.unitName}). Cada pessoa só pode ter 1 presença por dia.
             </div>
             <button onClick={() => setPopup(null)} style={{ background: C.red, color: C.text }} className="mt-1 rounded-md px-4 py-2 text-sm font-semibold w-full">
               Entendi
