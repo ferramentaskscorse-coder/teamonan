@@ -98,6 +98,9 @@ export default function Dashboard({ units, students, classes, attendance }) {
   const [mesAno, setMesAno] = useState("");
   const [unitId, setUnitId] = useState("");
   const [teacherId, setTeacherId] = useState("");
+  const [periodo, setPeriodo] = useState("");
+  // aluno cujo período do cadastro bate com o filtro de período
+  const noPeriodo = (s) => !periodo || s.periodo === periodo;
   const [studentId, setStudentId] = useState("");
   const [granularidade, setGranularidade] = useState("dia");
   const [showGranularidade, setShowGranularidade] = useState(false);
@@ -105,16 +108,17 @@ export default function Dashboard({ units, students, classes, attendance }) {
   const professores = professoresComMestre(students);
   const alunos = students.filter((s) => s.tipo !== "professor");
 
-  const hasFilters = mesAno || unitId || teacherId || studentId;
+  const hasFilters = mesAno || unitId || teacherId || studentId || periodo;
 
-  const studentOptions = unitId ? alunos.filter((s) => s.unitId === unitId) : alunos;
+  const studentOptions = alunos.filter((s) => (!unitId || s.unitId === unitId) && noPeriodo(s));
   const selectedStudent = studentId ? alunos.find((s) => s.id === studentId) : null;
 
   const scopeClasses = classes.filter(
     (c) =>
       (!mesAno || c.date.slice(0, 7) === mesAno) &&
       (!unitId || c.unitId === unitId) &&
-      (!teacherId || c.teacherId === teacherId)
+      (!teacherId || c.teacherId === teacherId) &&
+      (!periodo || c.period === periodo)
   );
   const scopeClassIds = new Set(scopeClasses.map((c) => c.id));
 
@@ -135,7 +139,7 @@ export default function Dashboard({ units, students, classes, attendance }) {
   const scopeAttendance = attendance.filter((a) => scopeClassIds.has(a.classId) && (!studentId || a.studentId === studentId));
 
   // Alunos aprovados (sem professores), respeitando só o filtro de unidade.
-  const totalAlunos = alunos.filter((s) => (s.status || "aprovado") === "aprovado" && (!unitId || s.unitId === unitId)).length;
+  const totalAlunos = alunos.filter((s) => (s.status || "aprovado") === "aprovado" && (!unitId || s.unitId === unitId) && noPeriodo(s)).length;
   const totalAulas = contarAulas(scopeClasses);
   const totalPresencas = scopeAttendance.length;
   const mediaPorAula = totalAulas ? (totalPresencas / totalAulas).toFixed(1) : "0";
@@ -144,9 +148,9 @@ export default function Dashboard({ units, students, classes, attendance }) {
   const totalFaltas = useMemo(() => {
     const hojeISO = todayISO();
     return alunos
-      .filter((s) => (s.status || "aprovado") === "aprovado" && (!unitId || s.unitId === unitId) && (!studentId || s.id === studentId))
+      .filter((s) => (s.status || "aprovado") === "aprovado" && (!unitId || s.unitId === unitId) && noPeriodo(s) && (!studentId || s.id === studentId))
       .reduce((soma, s) => soma + contarFaltas({ ...s, grauDesde: undefined }, scopeClasses, attendance, hojeISO), 0);
-  }, [alunos, scopeClasses, attendance, unitId, studentId]);
+  }, [alunos, scopeClasses, attendance, unitId, studentId, periodo]);
   const presencasDeProfessores = scopeAttendance.filter((a) => {
     const pessoa = students.find((s) => s.id === a.studentId);
     return pessoa?.tipo === "professor";
@@ -159,7 +163,7 @@ export default function Dashboard({ units, students, classes, attendance }) {
       const idsU = new Set(aulasU.map((c) => c.id));
       const presU = scopeAttendance.filter((a) => idsU.has(a.classId));
       // frequência = soma dos dias presentes / soma dos dias com aula de cada aluno (igual à tabela por aluno)
-      const alunosU = alunos.filter((a) => a.unitId === u.id && (a.status || "aprovado") === "aprovado");
+      const alunosU = alunos.filter((a) => a.unitId === u.id && (a.status || "aprovado") === "aprovado" && noPeriodo(a));
       let possiveis = 0;
       let presAlunosU = 0;
       for (const al of alunosU) {
@@ -177,30 +181,31 @@ export default function Dashboard({ units, students, classes, attendance }) {
         media: aulasU.length ? (presU.length / contarAulas(aulasU)).toFixed(1) : "0",
       };
     });
-  }, [unitsInScope, scopeClasses, scopeAttendance, alunos, diasPresentePorPessoa]);
+  }, [unitsInScope, scopeClasses, scopeAttendance, alunos, diasPresentePorPessoa, periodo]);
 
   // com unidade no filtro, também entram alunos de outras unidades que marcaram presença nela (visitantes)
   const studentsInScope = studentId
     ? alunos.filter((s) => s.id === studentId)
-    : alunos.filter((s) => !unitId || s.unitId === unitId || diasDe(s.id).size > 0);
+    : alunos.filter((s) => ((!unitId || s.unitId === unitId) && noPeriodo(s)) || diasDe(s.id).size > 0);
   const porAluno = useMemo(() => {
     return studentsInScope
       .map((s) => {
         const f = frequenciaDe(s, scopeClasses, diasDe(s.id));
-        const visitante = !!unitId && s.unitId !== unitId;
+        const visitante = (!!unitId && s.unitId !== unitId) || !noPeriodo(s);
         return {
           id: s.id,
           name: s.name,
           unitName: units.find((u) => u.id === s.unitId)?.name || "—",
           periodo: s.periodo || "",
           visitante,
+          outraUnidade: !!unitId && s.unitId !== unitId,
           diasComAula: visitante ? null : f.diasComAula,
           presencas: f.diasPresente,
           taxa: visitante ? null : f.taxa,
         };
       })
       .sort((a, b) => a.visitante - b.visitante || (b.taxa ?? -1) - (a.taxa ?? -1) || b.presencas - a.presencas);
-  }, [studentsInScope, units, scopeClasses, diasPresentePorPessoa, unitId]);
+  }, [studentsInScope, units, scopeClasses, diasPresentePorPessoa, unitId, periodo]);
 
   // ---- Professores: aulas dadas e frequência ----
   const professorSel = teacherId ? professores.find((p) => p.id === teacherId) : null;
@@ -275,7 +280,9 @@ export default function Dashboard({ units, students, classes, attendance }) {
   // gráfico por período — não considera o filtro de mês/ano (o objetivo aqui
   // é justamente mostrar a evolução ao longo do tempo), mas respeita
   // unidade/professor/aluno.
-  const chartBaseClasses = classes.filter((c) => (!unitId || c.unitId === unitId) && (!teacherId || c.teacherId === teacherId));
+  const chartBaseClasses = classes.filter(
+    (c) => (!unitId || c.unitId === unitId) && (!teacherId || c.teacherId === teacherId) && (!periodo || c.period === periodo)
+  );
   const chartData = useMemo(() => {
     const relevantClasses = selectedStudent ? chartBaseClasses.filter((c) => c.unitId === selectedStudent.unitId) : chartBaseClasses;
     const relevantIds = new Set(relevantClasses.map((c) => c.id));
@@ -329,6 +336,7 @@ export default function Dashboard({ units, students, classes, attendance }) {
     setUnitId("");
     setTeacherId("");
     setStudentId("");
+    setPeriodo("");
   }
 
   const noAulasYet = classes.length === 0;
@@ -336,7 +344,7 @@ export default function Dashboard({ units, students, classes, attendance }) {
   // ---- Hoje ----
   const hoje = todayISO();
   const hojeResumo = useMemo(() => {
-    const aulasHoje = classes.filter((c) => c.date === hoje && (!unitId || c.unitId === unitId));
+    const aulasHoje = classes.filter((c) => c.date === hoje && (!unitId || c.unitId === unitId) && (!periodo || c.period === periodo));
     const ids = new Set(aulasHoje.map((c) => c.id));
     const presHoje = attendance.filter((a) => ids.has(a.classId));
     const porUnid = units
@@ -356,7 +364,7 @@ export default function Dashboard({ units, students, classes, attendance }) {
       })
       .filter((u) => u.aulas > 0);
     return { aulas: contarAulas(aulasHoje), presencas: presHoje.length, porUnid };
-  }, [classes, attendance, units, unitId, hoje, students]);
+  }, [classes, attendance, units, unitId, hoje, students, periodo]);
 
   // ---- Alunos sem aparecer há mais de 15 dias ----
   const DIAS_AUSENTE = 15;
@@ -372,11 +380,11 @@ export default function Dashboard({ units, students, classes, attendance }) {
     // só conta unidades que tiveram aula recentemente (senão todo mundo aparece como ausente)
     const unidadesAtivas = new Set(classes.filter((c) => c.date >= corteISO).map((c) => c.unitId));
     return alunos
-      .filter((s) => (s.status || "aprovado") === "aprovado" && (!unitId || s.unitId === unitId) && unidadesAtivas.has(s.unitId))
+      .filter((s) => (s.status || "aprovado") === "aprovado" && (!unitId || s.unitId === unitId) && noPeriodo(s) && unidadesAtivas.has(s.unitId))
       .map((s) => ({ id: s.id, name: s.name, unitName: units.find((u) => u.id === s.unitId)?.name || "—", ultima: ultima[s.id] || null }))
       .filter((s) => !s.ultima || s.ultima < corteISO)
       .sort((a, b) => (a.ultima || "") < (b.ultima || "") ? -1 : 1);
-  }, [alunos, classes, attendance, units, unitId]);
+  }, [alunos, classes, attendance, units, unitId, periodo]);
 
   // ---- Limite de faltas para graduação (regras de 02/12/2026) ----
   const FAIXAS_FALTAS = [
@@ -390,7 +398,7 @@ export default function Dashboard({ units, students, classes, attendance }) {
   const faltasResumo = useMemo(() => {
     const hojeISO = todayISO();
     const linhas = alunos
-      .filter((s) => (s.status || "aprovado") === "aprovado" && (!unitId || s.unitId === unitId))
+      .filter((s) => (s.status || "aprovado") === "aprovado" && (!unitId || s.unitId === unitId) && noPeriodo(s))
       .map((s) => {
         const faltas = contarFaltas(s, classes, attendance, hojeISO);
         const aviso = avisoFaltas(s.grau, faltas);
@@ -411,11 +419,11 @@ export default function Dashboard({ units, students, classes, attendance }) {
       .filter((l) => ["75", "100", "analise", "excedeu"].includes(l.faixa))
       .sort((a, b) => b.faltas / b.limite - a.faltas / a.limite);
     return { total: linhas.length, contagem, criticos };
-  }, [alunos, classes, attendance, units, unitId]);
+  }, [alunos, classes, attendance, units, unitId, periodo]);
 
   return (
     <div className="flex flex-col gap-6 max-w-4xl">
-      <div style={{ background: C.bgPanel, borderColor: C.line }} className="border rounded-md p-4 grid grid-cols-2 sm:grid-cols-4 gap-3">
+      <div style={{ background: C.bgPanel, borderColor: C.line }} className="border rounded-md p-4 grid grid-cols-2 sm:grid-cols-5 gap-3">
         <div className="col-span-2 sm:col-span-1">
           <input
             type="month"
@@ -429,13 +437,16 @@ export default function Dashboard({ units, students, classes, attendance }) {
           <Select value={unitId} onChange={setUnitId} placeholder="Todas as unidades" options={units.map((u) => ({ value: u.id, label: u.name }))} />
         </div>
         <div className="col-span-2 sm:col-span-1">
+          <Select value={periodo} onChange={setPeriodo} placeholder="Todos os períodos" options={PERIODS.map((p) => ({ value: p, label: p }))} />
+        </div>
+        <div className="col-span-2 sm:col-span-1">
           <Select value={teacherId} onChange={setTeacherId} placeholder="Todos os professores" options={professores.map((t) => ({ value: t.id, label: t.name }))} />
         </div>
         <div className="col-span-2 sm:col-span-1">
           <Select value={studentId} onChange={setStudentId} placeholder="Todos os alunos" options={studentOptions.map((s) => ({ value: s.id, label: s.name }))} />
         </div>
         {hasFilters && (
-          <button onClick={limparFiltros} style={{ color: C.textDim }} className="col-span-2 sm:col-span-4 text-xs text-left underline underline-offset-2 hover:opacity-80">
+          <button onClick={limparFiltros} style={{ color: C.textDim }} className="col-span-2 sm:col-span-5 text-xs text-left underline underline-offset-2 hover:opacity-80">
             Limpar filtros
           </button>
         )}
@@ -748,7 +759,7 @@ export default function Dashboard({ units, students, classes, attendance }) {
                           {r.periodo && <div style={{ color: C.textFaint }} className="text-xs">{r.periodo}</div>}
                           {r.visitante && (
                             <div style={{ color: C.brass }} className="text-xs">
-                              treinou aqui (cadastro em outra unidade)
+                              {r.outraUnidade ? "treinou aqui (cadastro em outra unidade)" : "treinou neste período (cadastro em outro período)"}
                             </div>
                           )}
                         </td>
