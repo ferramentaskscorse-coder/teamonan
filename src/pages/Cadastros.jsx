@@ -673,7 +673,10 @@ function PeopleList({ units, students }) {
         };
         if (certFoto) registro.fotoUrl = certFoto;
         await addDoc(collection(db, "grauHistorico"), registro);
-        // quem já tem login ganha/perde acesso de professor junto com o grau
+      }
+      // quem já tem login ganha/perde acesso de professor junto com o grau
+      // (salvar também recria o acesso de um professor que fez login novo)
+      {
         if (editingStudent.uid) {
           const roleRef = doc(db, "roles", editingStudent.uid);
           if (payload.tipo === "professor") {
@@ -843,6 +846,7 @@ function PeopleList({ units, students }) {
           />
         )}
         {editingStudent && <DocumentosConferencia s={editingStudent} />}
+        {editingStudent && <LiberarNovoLogin s={editingStudent} />}
 
         {formError && (
           <div style={{ color: C.red }} className="text-xs -mt-1">
@@ -1087,5 +1091,107 @@ function ImportModal({ units, onClose }) {
         </button>
       </div>
     </Modal>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Liberar novo login: para quem esqueceu a senha e não tem e-mail de
+// recuperação confirmado. Desvincula o login antigo do cadastro; depois de
+// apagar esse login no console do Firebase, a pessoa entra com o CPF, cai em
+// "Concluir cadastro" e cria uma senha nova (dados e presenças continuam).
+// ---------------------------------------------------------------------------
+function LiberarNovoLogin({ s }) {
+  const [confirmando, setConfirmando] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [feito, setFeito] = useState(null);
+  const [erro, setErro] = useState("");
+  const cpfKey = (s.cpf || "").replace(/\D/g, "");
+
+  if (!s.uid && !feito) return null;
+
+  async function liberar() {
+    setBusy(true);
+    setErro("");
+    try {
+      const indice = cpfKey ? await getDoc(doc(db, "cpfIndex", cpfKey)) : null;
+      const loginAntigo = (indice?.exists() && indice.data().authEmail) || (cpfKey ? `${cpfKey}@teamonan.app` : "");
+      const batch = writeBatch(db);
+      batch.update(doc(db, "students", s.id), { uid: "" });
+      batch.set(doc(db, "studentsPrivate", s.id), { uid: "" }, { merge: true });
+      // "tem cadastro, mas sem login": a tela de login leva para "Concluir cadastro"
+      batch.set(doc(db, "cpfIndex", cpfKey), { studentId: s.id, authEmail: null });
+      const roleRef = doc(db, "roles", s.uid);
+      const role = await getDoc(roleRef);
+      if (role.exists() && role.data().role === "professor") batch.delete(roleRef);
+      await batch.commit();
+      setFeito({ loginAntigo });
+      setConfirmando(false);
+    } catch (e) {
+      console.error(e);
+      setErro("Não consegui liberar agora. Tente de novo.");
+    }
+    setBusy(false);
+  }
+
+  return (
+    <div style={{ background: C.bgRaised, borderColor: C.line }} className="border rounded-md p-3 flex flex-col gap-2 text-xs">
+      <div style={{ color: C.textDim }} className="font-semibold">
+        Acesso (login)
+      </div>
+      {feito ? (
+        <div style={{ color: C.text }} className="leading-relaxed flex flex-col gap-1.5">
+          <div style={{ color: C.oliveBright }} className="font-semibold">
+            Pronto, o cadastro foi desvinculado do login antigo.
+          </div>
+          <div>
+            1. No console do Firebase, vá em <b>Authentication → Users</b>, procure por <b>{feito.loginAntigo || "o login da pessoa"}</b> e
+            exclua essa conta (menu ⋮ → Excluir conta).
+          </div>
+          <div>
+            2. Peça para a pessoa entrar no site com o CPF. Vai abrir o <b>"Concluir cadastro"</b>: ela cria uma senha nova e informa o
+            e-mail (e precisa clicar no link de confirmação que chega nele).
+          </div>
+        </div>
+      ) : !cpfKey ? (
+        <div style={{ color: C.textFaint }}>Esse cadastro não tem CPF; o login por CPF não funciona sem ele.</div>
+      ) : confirmando ? (
+        <div className="flex flex-col gap-2">
+          <div style={{ color: C.text }} className="leading-relaxed">
+            Isso desliga o login atual dessa pessoa para ela criar um novo (senha nova + e-mail). Cadastro, fotos e presenças continuam.
+            Confirma?
+          </div>
+          <div className="flex gap-2">
+            <button type="button" onClick={() => setConfirmando(false)} disabled={busy} style={{ color: C.textFaint }} className="px-2">
+              Cancelar
+            </button>
+            <button
+              type="button"
+              onClick={liberar}
+              disabled={busy}
+              style={{ background: C.red, color: C.text }}
+              className="rounded-md px-3 py-1.5 font-semibold flex items-center gap-1.5 disabled:opacity-50"
+            >
+              {busy && <Loader2 size={12} className="animate-spin" />}
+              Sim, liberar novo login
+            </button>
+          </div>
+        </div>
+      ) : (
+        <div className="flex items-center justify-between gap-2">
+          <span style={{ color: C.textFaint }} className="leading-relaxed">
+            Esqueceu a senha e não tem e-mail de recuperação? Libere um login novo.
+          </span>
+          <button
+            type="button"
+            onClick={() => setConfirmando(true)}
+            style={{ borderColor: C.line, color: C.textDim }}
+            className="border rounded-md px-2.5 py-1.5 font-medium shrink-0"
+          >
+            Liberar novo login
+          </button>
+        </div>
+      )}
+      {erro && <div style={{ color: C.red }}>{erro}</div>}
+    </div>
   );
 }

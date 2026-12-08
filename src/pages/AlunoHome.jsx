@@ -1,7 +1,7 @@
 import { useState, useEffect } from "react";
-import { collection, onSnapshot, addDoc, updateDoc, deleteDoc, doc, setDoc, query, where, serverTimestamp } from "firebase/firestore";
+import { collection, onSnapshot, addDoc, updateDoc, deleteDoc, doc, setDoc, getDoc, query, where, serverTimestamp } from "firebase/firestore";
 import { Camera, Check, LogOut, Pencil, AlertTriangle, Loader2, Users, Clock, X } from "lucide-react";
-import { db, auth, logoutAny, setCpfIndex, getMyRole } from "../firebase";
+import { db, auth, logoutAny, setCpfIndex, getMyRole, getCpfIndexEntry, pedirEmailRecuperacao } from "../firebase";
 import { createStudent, approveStudent, rejectStudent, mergeStudents, NOME_MESTRE, professoresComMestre, nomeProfessor } from "../data";
 import { C, PERIODS, GRAUS, tipoFromGrau, fmtDate, todayISO, grauEdicaoLiberada, calcularIdade, ehMenorDeIdade, compressPhoto } from "../theme";
 import { Select, FieldLabel, Modal, TermoAceite, FotoCampo, BlocoResponsavel, validarResponsavel, DocumentosConferencia, faltandoParaAprovar, RecusaModal, JustificativaRetroativa, MarcaRetroativa } from "../ui";
@@ -113,6 +113,7 @@ export default function AlunoHome({ onBack }) {
 
       <div className="flex-1 p-4 sm:p-6 flex flex-col gap-6 max-w-xl mx-auto w-full">
         <ProfileCard me={me} units={units} />
+        <EmailRecuperacaoCard me={me} />
 
         {me.status === "pendente" ? (
           <div style={{ background: C.bgPanel, borderColor: C.brass, color: C.brass }} className="border rounded-md p-4 text-sm flex items-center gap-2">
@@ -575,6 +576,122 @@ function CadastrarAlunoCard({ units }) {
         </div>
       )}
       {aberto && <CadastroPresencialModal units={units} onClose={() => setAberto(false)} onSaved={(nome) => setSucesso(`${nome} cadastrado(a) com sucesso.`)} />}
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// EmailRecuperacaoCard — a própria pessoa inclui/troca o e-mail usado no
+// "Esqueci a senha". O Firebase manda um link de confirmação; o e-mail só
+// passa a valer depois do clique.
+// ---------------------------------------------------------------------------
+function EmailRecuperacaoCard({ me }) {
+  const emailConta = auth.currentUser?.email || "";
+  const temEmailReal = !!emailConta && !emailConta.endsWith("@teamonan.app");
+  const [cpf, setCpf] = useState(emailConta.endsWith("@teamonan.app") ? emailConta.replace("@teamonan.app", "") : "");
+  const [pendente, setPendente] = useState("");
+  const [aberto, setAberto] = useState(false);
+  const [email, setEmail] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [msg, setMsg] = useState(null);
+
+  useEffect(() => {
+    let ativo = true;
+    (async () => {
+      let c = cpf;
+      if (!c) {
+        const priv = await getDoc(doc(db, "studentsPrivate", me.id)).catch(() => null);
+        c = (priv?.exists() && priv.data().cpf) || "";
+        if (ativo) setCpf(c);
+      }
+      if (c) {
+        const entry = await getCpfIndexEntry(c).catch(() => null);
+        if (ativo && entry?.emailPendente && entry.emailPendente !== emailConta) setPendente(entry.emailPendente);
+      }
+    })();
+    return () => {
+      ativo = false;
+    };
+  }, [me.id]);
+
+  async function enviar(e) {
+    e.preventDefault();
+    if (!email.trim() || busy) return;
+    if (!cpf) {
+      setMsg({ erro: true, texto: "Não encontrei o CPF do seu cadastro. Peça ajuda à equipe." });
+      return;
+    }
+    setBusy(true);
+    setMsg(null);
+    try {
+      await pedirEmailRecuperacao(auth.currentUser, email, cpf);
+      setPendente(email.trim());
+      setEmail("");
+      setAberto(false);
+      setMsg({ erro: false, texto: `Enviamos um link para ${email.trim()}. Abra o e-mail e clique no link para confirmar (veja também o spam).` });
+    } catch (err) {
+      const code = err?.code || "";
+      const texto =
+        code === "auth/requires-recent-login"
+          ? "Por segurança, saia, entre de novo e tente outra vez."
+          : code === "auth/invalid-email"
+          ? "Esse e-mail não parece válido."
+          : code === "auth/email-already-in-use"
+          ? "Esse e-mail já está sendo usado em outra conta."
+          : "Não consegui enviar o link agora. Tente de novo.";
+      setMsg({ erro: true, texto });
+    }
+    setBusy(false);
+  }
+
+  return (
+    <div style={{ background: C.bgPanel, borderColor: C.line }} className="border rounded-md p-4 flex flex-col gap-2 text-sm">
+      <div className="flex items-center justify-between gap-2">
+        <div className="min-w-0">
+          <div style={{ color: C.textFaint }} className="text-xs">
+            E-mail de recuperação de senha
+          </div>
+          <div style={{ color: temEmailReal ? C.text : C.textDim }} className="truncate">
+            {temEmailReal ? emailConta : "Nenhum confirmado"}
+          </div>
+          {pendente && (
+            <div style={{ color: C.brass }} className="text-xs break-words">
+              Aguardando confirmação: {pendente} (abra o link que enviamos)
+            </div>
+          )}
+        </div>
+        {!aberto && (
+          <button onClick={() => setAberto(true)} style={{ color: C.textDim }} className="text-xs underline underline-offset-2 shrink-0">
+            {temEmailReal || pendente ? "Trocar" : "Incluir"}
+          </button>
+        )}
+      </div>
+      {aberto && (
+        <form onSubmit={enviar} className="flex flex-col sm:flex-row gap-2">
+          <input
+            type="email"
+            value={email}
+            onChange={(e) => setEmail(e.target.value)}
+            placeholder="seu@email.com"
+            autoFocus
+            style={{ background: C.bgRaised, borderColor: C.line, color: C.text }}
+            className="border rounded-md px-3 py-2 text-sm outline-none flex-1 min-w-0"
+          />
+          <div className="flex gap-2">
+            <button type="button" onClick={() => setAberto(false)} style={{ color: C.textFaint }} className="text-xs px-2">
+              Cancelar
+            </button>
+            <button type="submit" disabled={busy || !email.trim()} style={{ background: C.red, color: C.text }} className="rounded-md px-3 py-2 text-xs font-semibold disabled:opacity-50">
+              {busy ? "Enviando..." : "Enviar link de confirmação"}
+            </button>
+          </div>
+        </form>
+      )}
+      {msg && (
+        <div style={{ color: msg.erro ? C.red : C.oliveBright }} className="text-xs">
+          {msg.texto}
+        </div>
+      )}
     </div>
   );
 }
