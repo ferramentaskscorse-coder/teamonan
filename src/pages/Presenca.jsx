@@ -34,7 +34,7 @@ export default function Presenca({ units, students, classes, attendance }) {
 
   // lista de quem pode ser marcado presente: alunos e professores da unidade selecionada
   const roster = students
-    .filter((s) => s.unitId === selUnit)
+    .filter((s) => s.unitId === selUnit && s.status !== "bloqueado")
     .sort((a, b) => a.name.localeCompare(b.name, "pt-BR"));
 
   function registroDe(personId) {

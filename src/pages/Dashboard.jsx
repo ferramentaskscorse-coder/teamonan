@@ -184,8 +184,9 @@ export default function Dashboard({ units, students, classes, attendance }) {
   const [granularidade, setGranularidade] = useState("dia");
   const [showGranularidade, setShowGranularidade] = useState(false);
 
-  const professores = professoresComMestre(students);
-  const alunos = students.filter((s) => s.tipo !== "professor");
+  const professores = professoresComMestre(students, true);
+  // bloqueados (cadeado em Alunos e Professores) ficam fora das contas do Painel
+  const alunos = students.filter((s) => s.tipo !== "professor" && s.status !== "bloqueado");
 
   const hasFilters = modoData || unitId || teacherId || studentId || periodo;
 

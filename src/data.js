@@ -1,4 +1,4 @@
-import { collection, doc, setDoc, writeBatch, serverTimestamp } from "firebase/firestore";
+import { collection, doc, setDoc, getDoc, writeBatch, deleteField, serverTimestamp } from "firebase/firestore";
 import { db } from "./firebase";
 
 // Dados sensíveis ficam em "studentsPrivate" (mesmo id do aluno), legíveis
@@ -80,6 +80,33 @@ export async function approveStudent(s) {
   await batch.commit();
 }
 
+// Bloqueia o acesso (cadeado na aba Alunos e Professores): o cadastro fica
+// com status "bloqueado" (não marca presença nem aparece nas listas de
+// presença) e, se for professor com login, perde o acesso de professor.
+export async function bloquearStudent(s, motivo) {
+  const batch = writeBatch(db);
+  batch.update(doc(db, "students", s.id), {
+    status: "bloqueado",
+    bloqueadoEm: serverTimestamp(),
+    bloqueadoMotivo: (motivo || "").trim(),
+  });
+  if (s.uid) {
+    const role = await getDoc(doc(db, "roles", s.uid));
+    if (role.exists() && role.data().role === "professor") batch.delete(doc(db, "roles", s.uid));
+  }
+  await batch.commit();
+}
+
+// Desbloqueia: volta a aprovado e, se for professor com login, devolve o acesso.
+export async function desbloquearStudent(s) {
+  const batch = writeBatch(db);
+  batch.update(doc(db, "students", s.id), { status: "aprovado", bloqueadoEm: deleteField(), bloqueadoMotivo: deleteField() });
+  if (s.tipo === "professor" && s.uid) {
+    batch.set(doc(db, "roles", s.uid), { role: "professor", studentId: s.id, grantedAt: serverTimestamp() });
+  }
+  await batch.commit();
+}
+
 // Quem recusa um cadastro feito pelo admin aparece para a pessoa como o mestre.
 export const NOME_MESTRE = "mestre Onan";
 
@@ -112,10 +139,11 @@ export const MESTRE_ID = "mestre-onan";
 export const MESTRE = { id: MESTRE_ID, name: "Mestre Onan", tipo: "professor", grau: "Preto", status: "aprovado" };
 
 // Professores para escolher na presença: Mestre Onan primeiro, depois os
-// cadastrados (em ordem alfabética).
-export function professoresComMestre(students) {
+// cadastrados (em ordem alfabética). Bloqueados ficam de fora, a não ser que
+// incluirBloqueados seja true (ex.: filtro do Painel, para ver o histórico).
+export function professoresComMestre(students, incluirBloqueados = false) {
   const cadastrados = students
-    .filter((s) => s.tipo === "professor" && s.id !== MESTRE_ID)
+    .filter((s) => s.tipo === "professor" && s.id !== MESTRE_ID && (incluirBloqueados || s.status !== "bloqueado"))
     .sort((a, b) => (a.name || "").localeCompare(b.name || "", "pt-BR"));
   return [MESTRE, ...cadastrados];
 }

@@ -2,10 +2,10 @@ import { useState, useRef, useEffect } from "react";
 import { collection, query, where, onSnapshot, addDoc, updateDoc, deleteDoc, doc, setDoc, getDoc, getDocs, writeBatch, deleteField, serverTimestamp } from "firebase/firestore";
 import Papa from "papaparse";
 import * as XLSX from "xlsx";
-import { Plus, Trash2, Pencil, X, Mic, Upload, Loader2, AlertTriangle, Check, Clock, Camera } from "lucide-react";
+import { Plus, Trash2, Pencil, X, Mic, Upload, Loader2, AlertTriangle, Check, Clock, Camera, Lock, LockOpen } from "lucide-react";
 import { db, auth } from "../firebase";
 import { CadastroPresencialModal, JanelaFormulario } from "../CadastroPresencial";
-import { createStudent, updateStudent, deleteStudent, approveStudent, rejectStudent, splitStudent, PRIVATE_FIELDS, nomeProfessor } from "../data";
+import { createStudent, updateStudent, deleteStudent, approveStudent, rejectStudent, splitStudent, PRIVATE_FIELDS, nomeProfessor, bloquearStudent, desbloquearStudent } from "../data";
 import { C, PERIODS, GRAUS, tipoFromGrau, fmtDate, grauEdicaoLiberada, seteDiasAPartirDeHoje, calcularIdade, ehMenorDeIdade, compressPhoto, todayISO, dataBrasilia, FUSO } from "../theme";
 import { periodoFixo } from "../grade";
 import { Select, Modal, BlocoResponsavel, validarResponsavel, DocumentosConferencia, faltandoParaAprovar, RecusaModal } from "../ui";
@@ -879,7 +879,9 @@ function PeopleList({ units, students }) {
   const editingStudent = editingId ? students.find((x) => x.id === editingId) : null;
   // Na lista só aparece quem já foi aprovado; pendentes ficam na aba Aprovações.
   // (Cadastro antigo sem status conta como aprovado.)
-  const aprovados = students.filter((s) => (s.status || "aprovado") === "aprovado");
+  // Bloqueados também ficam na lista (com o cadeado fechado), para dar para desbloquear.
+  const aprovados = students.filter((s) => (s.status || "aprovado") === "aprovado" || s.status === "bloqueado");
+  const [bloqueando, setBloqueando] = useState(null); // cadastro na janela de bloquear/desbloquear
   const grauMudou = !!editingStudent && (form.grau || "") !== (editingStudent.grau || "");
 
   // histórico de mudanças de grau (com foto do certificado, quando houver)
@@ -997,7 +999,7 @@ function PeopleList({ units, students }) {
       {
         if (editingStudent.uid) {
           const roleRef = doc(db, "roles", editingStudent.uid);
-          if (payload.tipo === "professor") {
+          if (payload.tipo === "professor" && editingStudent.status !== "bloqueado") {
             const atual = await getDoc(roleRef);
             if (!atual.exists()) await setDoc(roleRef, { role: "professor", studentId: editingId, grantedAt: serverTimestamp() });
           } else {
@@ -1205,12 +1207,19 @@ function PeopleList({ units, students }) {
         {[...aprovados].sort((a, b) => a.name.localeCompare(b.name, "pt-BR")).map((s) => (
           <div key={s.id} style={{ borderColor: C.lineSoft }} className="border-b last:border-0 flex items-center justify-between px-4 py-2.5 gap-2">
             <div className="min-w-0">
-              <div style={{ color: C.text }} className="text-sm truncate">
+              <div style={{ color: C.text, opacity: s.status === "bloqueado" ? 0.6 : 1 }} className="text-sm truncate">
                 {s.name}
                 <span style={{ color: s.tipo === "professor" ? C.brass : C.textFaint }} className="text-xs ml-2">
                   {s.tipo === "professor" ? "Professor" : "Aluno"}
                 </span>
               </div>
+              {s.status === "bloqueado" && (
+                <div style={{ color: C.red }} className="text-xs font-semibold truncate">
+                  Acesso bloqueado
+                  {s.bloqueadoEm?.toDate ? ` em ${fmtDate(dataBrasilia(s.bloqueadoEm.toDate()))}` : ""}
+                  {s.bloqueadoMotivo ? ` · ${s.bloqueadoMotivo}` : ""}
+                </div>
+              )}
               <div style={{ color: C.textFaint }} className="text-xs truncate">
                 {units.find((u) => u.id === s.unitId)?.name || (s.tipo === "professor" ? "todas as unidades" : "sem unidade")}
                 {s.periodo ? ` · ${s.periodo}` : ""}
@@ -1236,7 +1245,15 @@ function PeopleList({ units, students }) {
                   : "Termo não aceito"}
               </div>
             </div>
-            <div className="flex items-center gap-2 shrink-0">
+            <div className="flex items-center gap-2.5 shrink-0">
+              <button
+                onClick={() => setBloqueando(s)}
+                style={{ color: s.status === "bloqueado" ? C.red : C.textFaint }}
+                title={s.status === "bloqueado" ? "Desbloquear acesso" : "Bloquear acesso"}
+                aria-label={s.status === "bloqueado" ? "Desbloquear acesso" : "Bloquear acesso"}
+              >
+                {s.status === "bloqueado" ? <Lock size={15} /> : <LockOpen size={15} />}
+              </button>
               <button onClick={() => startEdit(s)} style={{ color: C.textFaint }}>
                 <Pencil size={14} />
               </button>
@@ -1249,7 +1266,86 @@ function PeopleList({ units, students }) {
       </div>
 
       {importOpen && <ImportModal units={units} onClose={() => setImportOpen(false)} />}
+      {bloqueando && <BloqueioModal s={bloqueando} onClose={() => setBloqueando(null)} />}
     </div>
+  );
+}
+
+// Janela do cadeado: bloquear (com motivo opcional) ou desbloquear o acesso.
+function BloqueioModal({ s, onClose }) {
+  const bloqueado = s.status === "bloqueado";
+  const [motivo, setMotivo] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [erro, setErro] = useState("");
+  async function confirmar() {
+    setBusy(true);
+    setErro("");
+    try {
+      if (bloqueado) await desbloquearStudent(s);
+      else await bloquearStudent(s, motivo);
+      onClose();
+    } catch (e) {
+      console.error(e);
+      setErro("Não consegui salvar. Tente de novo. (" + (e.code || e.message || e) + ")");
+      setBusy(false);
+    }
+  }
+  return (
+    <Modal onClose={busy ? () => {} : onClose}>
+      <div className="flex flex-col gap-3">
+        <div style={{ color: bloqueado ? C.text : C.red }} className="flex items-center gap-2 font-bold text-base">
+          {bloqueado ? <LockOpen size={18} /> : <Lock size={18} />}
+          {bloqueado ? "Desbloquear acesso" : "Bloquear acesso"}
+        </div>
+        <div style={{ color: C.textDim }} className="text-sm leading-relaxed">
+          {bloqueado ? (
+            <>
+              <b>{s.name}</b> volta a entrar no app e a marcar presença
+              {s.tipo === "professor" ? ", e recupera o acesso de professor" : ""}.
+            </>
+          ) : (
+            <>
+              <b>{s.name}</b> não vai mais conseguir marcar presença: ao entrar, verá só o aviso de acesso bloqueado
+              {s.tipo === "professor" ? " e perde o acesso de professor" : ""}. Também some das listas de presença. O cadastro e o
+              histórico continuam guardados, e dá para desbloquear depois pelo mesmo cadeado.
+            </>
+          )}
+        </div>
+        {!bloqueado && (
+          <textarea
+            value={motivo}
+            onChange={(e) => setMotivo(e.target.value.slice(0, 300))}
+            placeholder="Motivo (opcional, só a equipe vê)"
+            rows={3}
+            style={{ background: C.bgRaised, borderColor: C.line, color: C.text }}
+            className="border rounded-md px-3 py-2 text-sm outline-none w-full resize-none"
+          />
+        )}
+        {erro && (
+          <div style={{ color: C.red }} className="text-xs">
+            {erro}
+          </div>
+        )}
+        <div className="flex gap-2">
+          <button
+            onClick={onClose}
+            disabled={busy}
+            style={{ background: C.bgRaised, borderColor: C.line, color: C.textDim }}
+            className="flex-1 border rounded-md py-2 text-sm font-medium disabled:opacity-60"
+          >
+            Cancelar
+          </button>
+          <button
+            onClick={confirmar}
+            disabled={busy}
+            style={{ background: bloqueado ? C.olive : C.red, color: C.text }}
+            className="flex-1 rounded-md py-2 text-sm font-semibold disabled:opacity-60"
+          >
+            {busy ? "Salvando..." : bloqueado ? "Desbloquear" : "Bloquear"}
+          </button>
+        </div>
+      </div>
+    </Modal>
   );
 }
 
