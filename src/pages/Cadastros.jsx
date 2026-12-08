@@ -504,8 +504,8 @@ function Manutencao({ students, units = [], roles = [], classes = [] }) {
     setGradeBusy(false);
   }
 
-  // ---- presenças duplicadas: 1 presença por dia por pessoa ----
-  // Agrupa por pessoa + data (aulas a partir de DUPLICADAS_DESDE), mantém a
+  // ---- presenças duplicadas: 1 presença por pessoa por dia + período ----
+  // Agrupa por pessoa + data + período (aulas a partir de DUPLICADAS_DESDE), mantém a
   // primeira presença registrada (confirmedAt mais antigo) e apaga as outras.
   // Aulas que ficarem sem nenhuma presença também são apagadas, senão contariam
   // como "dia com aula" para as faltas dos outros alunos da turma.
@@ -526,7 +526,7 @@ function Manutencao({ students, units = [], roles = [], classes = [] }) {
         const a = { id: d.id, ...d.data() };
         const aula = aulas.get(a.classId);
         if (!aula || !aula.date || aula.date < DUPLICADAS_DESDE) continue;
-        const chave = `${a.studentId}|${aula.date}`;
+        const chave = `${a.studentId}|${aula.date}|${aula.period}`;
         if (!porPessoaDia.has(chave)) porPessoaDia.set(chave, []);
         porPessoaDia.get(chave).push({ ...a, aula });
       }
@@ -660,10 +660,10 @@ function Manutencao({ students, units = [], roles = [], classes = [] }) {
 
       <div style={{ background: C.bgPanel, borderColor: C.line }} className="border rounded-md p-4 flex flex-col gap-3">
         <div style={{ color: C.text }} className="font-semibold text-sm">
-          Presenças duplicadas no mesmo dia
+          Presenças duplicadas no mesmo dia e período
         </div>
         <div style={{ color: C.textDim }} className="text-xs leading-relaxed">
-          Procura quem tem mais de 1 presença no mesmo dia, desde {fmtDate(DUPLICADAS_DESDE)}. Fica só a primeira presença
+          Procura quem tem mais de 1 presença no mesmo dia e no mesmo período (manhã e noite no mesmo dia pode), desde {fmtDate(DUPLICADAS_DESDE)}. Fica só a primeira presença
           registrada; as outras são apagadas. Aulas que ficarem sem ninguém também são apagadas. Primeiro clique em "Verificar" para
           ver a lista; nada é apagado antes de você confirmar.
         </div>
@@ -683,14 +683,14 @@ function Manutencao({ students, units = [], roles = [], classes = [] }) {
         {dupPlano && dupPlano.grupos.length > 0 && (
           <div className="flex flex-col gap-2">
             <div style={{ color: C.text }} className="text-xs">
-              {dupPlano.grupos.length} pessoa(s)/dia com presença duplicada · {dupPlano.apagar.length} presença(s) a apagar
+              {dupPlano.grupos.length} pessoa(s)/dia/período com presença duplicada · {dupPlano.apagar.length} presença(s) a apagar
               {dupPlano.aulasVazias.length ? ` · ${dupPlano.aulasVazias.length} aula(s) ficariam vazias e serão apagadas` : ""}
             </div>
             <div className="flex flex-col gap-2 max-h-80 overflow-y-auto">
               {dupPlano.grupos.map((g) => (
                 <div key={g.fica.id} style={{ background: C.bgRaised, borderColor: C.line }} className="border rounded-md p-2 text-xs leading-relaxed">
                   <div style={{ color: C.text }} className="font-semibold">
-                    {g.nome} · {fmtDate(g.data)}
+                    {g.nome} · {fmtDate(g.data)} · {g.fica.aula.period}
                   </div>
                   <div style={{ color: C.oliveBright }}>Fica: {descreverAula(g.fica.aula)}</div>
                   {g.sai.map((a) => (

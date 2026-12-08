@@ -45,12 +45,13 @@ export default function Presenca({ units, students, classes, attendance }) {
   async function toggleAttendance(personId, personName) {
     if (!ready || busy) return;
 
-    // regra: 1 presença por dia por pessoa — conflito é qualquer outra aula na mesma data
+    // regra: 1 presença por pessoa por dia + período — conflito é outra aula na
+    // mesma data e no mesmo período (qualquer professor/unidade). Manhã e noite pode.
     const conflict = attendance.find((a) => {
       if (a.studentId !== personId) return false;
       const cls = classes.find((c) => c.id === a.classId);
       if (!cls) return false;
-      if (cls.date !== selDate) return false;
+      if (cls.date !== selDate || cls.period !== selPeriod) return false;
       if (currentClass && cls.id === currentClass.id) return false;
       return true;
     });
@@ -133,7 +134,7 @@ export default function Presenca({ units, students, classes, attendance }) {
         </div>
         <div className="col-span-2 sm:col-span-1">
           <FieldLabel>Período</FieldLabel>
-          <Select value={selPeriod} onChange={setSelPeriod} disabled={!!fixo} placeholder="Manhã, tarde ou noite" options={PERIODS.map((p) => ({ value: p, label: p }))} />
+          <Select value={selPeriod} onChange={setSelPeriod} placeholder="Manhã, tarde ou noite" options={PERIODS.map((p) => ({ value: p, label: p }))} />
           {avisoPeriodoFixo(units.find((u) => u.id === selUnit)?.name, selDate) && (
             <div style={{ color: C.textFaint }} className="text-xs mt-1">
               {avisoPeriodoFixo(units.find((u) => u.id === selUnit)?.name, selDate)}
@@ -221,7 +222,7 @@ export default function Presenca({ units, students, classes, attendance }) {
             </div>
             <div style={{ color: C.textDim }} className="text-sm leading-relaxed">
               {popup.personName} já tem presença em {fmtDate(selDate)} (período da {(popup.period || "").toLowerCase()}, com o professor{" "}
-              {popup.teacherName}, {popup.unitName}). Cada pessoa só pode ter 1 presença por dia.
+              {popup.teacherName}, {popup.unitName}). Cada pessoa só pode ter 1 presença por período no mesmo dia.
             </div>
             <button onClick={() => setPopup(null)} style={{ background: C.red, color: C.text }} className="mt-1 rounded-md px-4 py-2 text-sm font-semibold w-full">
               Entendi
