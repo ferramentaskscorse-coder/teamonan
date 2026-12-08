@@ -1,13 +1,14 @@
 import { useState, useEffect } from "react";
 import { collection, onSnapshot, addDoc, updateDoc, deleteDoc, doc, setDoc, getDoc, query, where, serverTimestamp } from "firebase/firestore";
-import { Camera, Check, LogOut, Pencil, AlertTriangle, Loader2, Users, Clock, X } from "lucide-react";
+import { Camera, Check, LogOut, Pencil, AlertTriangle, Loader2, Users, Clock, X, Home, CalendarDays } from "lucide-react";
 import { db, auth, logoutAny, setCpfIndex, getMyRole, getCpfIndexEntry, pedirEmailRecuperacao } from "../firebase";
 import { createStudent, approveStudent, rejectStudent, mergeStudents, NOME_MESTRE, professoresComMestre, nomeProfessor } from "../data";
 import { periodoFixo, avisoPeriodoFixo } from "../grade";
 import { C, PERIODS, GRAUS, tipoFromGrau, fmtDate, todayISO, grauEdicaoLiberada, calcularIdade, ehMenorDeIdade, compressPhoto } from "../theme";
-import { Select, FieldLabel, Modal, TermoAceite, FotoCampo, BlocoResponsavel, validarResponsavel, DocumentosConferencia, faltandoParaAprovar, RecusaModal, JustificativaRetroativa, MarcaRetroativa } from "../ui";
+import { Select, FieldLabel, Modal, TermoAceite, FotoCampo, BlocoResponsavel, validarResponsavel, DocumentosConferencia, faltandoParaAprovar, RecusaModal, JustificativaRetroativa, MarcaRetroativa, NavTab } from "../ui";
 import { avisoFaltas, contarFaltas } from "../faltas";
 import { CadastroPresencialModal } from "../CadastroPresencial";
+import MinhasPresencas from "../MinhasPresencas";
 import logo from "../assets/logo.jpg";
 
 export default function AlunoHome({ onBack }) {
@@ -71,6 +72,7 @@ export default function AlunoHome({ onBack }) {
   // Aviso de limite de faltas: aparece toda vez que o aluno abre o app,
   // enquanto estiver a partir de 25% do limite.
   const [avisoFechado, setAvisoFechado] = useState(false);
+  const [aba, setAba] = useState("inicio");
   const avisoFaltasAtual =
     me && me.status === "aprovado" && me.tipo !== "professor" && role !== undefined
       ? avisoFaltas(me.grau, contarFaltas(me, classes, attendance, todayISO()))
@@ -112,6 +114,22 @@ export default function AlunoHome({ onBack }) {
         </button>
       </div>
 
+      {me.status !== "pendente" && (
+        <div style={{ borderColor: C.line }} className="border-b flex px-2 sm:px-6">
+          <NavTab active={aba === "inicio"} onClick={() => setAba("inicio")} icon={Home}>
+            Início
+          </NavTab>
+          <NavTab active={aba === "presencas"} onClick={() => setAba("presencas")} icon={CalendarDays}>
+            Minhas presenças
+          </NavTab>
+        </div>
+      )}
+
+      {aba === "presencas" && me.status !== "pendente" ? (
+        <div className="flex-1 p-4 sm:p-6 flex flex-col gap-6 max-w-xl mx-auto w-full">
+          <MinhasPresencas me={me} units={units} students={students} classes={classes} attendance={attendance} />
+        </div>
+      ) : (
       <div className="flex-1 p-4 sm:p-6 flex flex-col gap-6 max-w-xl mx-auto w-full">
         <ProfileCard me={me} units={units} />
         <EmailRecuperacaoCard me={me} />
@@ -141,6 +159,7 @@ export default function AlunoHome({ onBack }) {
           </>
         )}
       </div>
+      )}
 
       {avisoFaltasAtual && !avisoFechado && (
         <Modal onClose={() => setAvisoFechado(true)}>
