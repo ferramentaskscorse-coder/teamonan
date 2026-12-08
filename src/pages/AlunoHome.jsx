@@ -739,8 +739,9 @@ function TurmaCard({ me, units, students, classes, attendance }) {
       if (a.studentId !== personId) return false;
       const cls = classes.find((c) => c.id === a.classId);
       if (!cls) return false;
-      // regra: 1 presença por dia por pessoa (qualquer período/professor/unidade)
-      if (cls.date !== date) return false;
+      // regra: 1 presença por pessoa por dia + período (qualquer professor/unidade).
+      // Manhã e noite no mesmo dia pode.
+      if (cls.date !== date || cls.period !== periodo) return false;
       if (currentClass && cls.id === currentClass.id) return false;
       return true;
     });
@@ -809,7 +810,7 @@ function TurmaCard({ me, units, students, classes, attendance }) {
           }}
           className="border rounded-md px-3 py-2 text-sm outline-none"
         />
-        <Select value={periodo} onChange={setPeriodo} disabled={!!fixoTurma} placeholder="Período" options={PERIODS.map((p) => ({ value: p, label: p }))} />
+        <Select value={periodo} onChange={setPeriodo} placeholder="Período" options={PERIODS.map((p) => ({ value: p, label: p }))} />
       </div>
       {avisoPeriodoFixo(units.find((u) => u.id === unitId)?.name, date) && (
         <div style={{ color: C.textFaint }} className="text-xs -mt-1">
@@ -881,7 +882,7 @@ function TurmaCard({ me, units, students, classes, attendance }) {
             </div>
             <div style={{ color: C.textDim }} className="text-sm leading-relaxed">
               {popup.personName} já tem presença em {fmtDate(date)} (período da {(popup.period || "").toLowerCase()}, com o professor{" "}
-              {popup.teacherName}, {popup.unitName}). Cada pessoa só pode ter 1 presença por dia.
+              {popup.teacherName}, {popup.unitName}). Cada pessoa só pode ter 1 presença por período no mesmo dia.
             </div>
             <button onClick={() => setPopup(null)} style={{ background: C.red, color: C.text }} className="mt-1 rounded-md px-4 py-2 text-sm font-semibold w-full">
               Entendi
@@ -913,9 +914,14 @@ function CheckInCard({ me, units, professores, classes, attendance }) {
   const ready = unitId && teacherId && date && periodo && photoDataUrl;
 
   const currentClass = classes.find((c) => c.unitId === unitId && c.period === periodo && c.teacherId === teacherId && c.date === date);
-  // regra: 1 presença por dia. Qualquer presença do aluno nessa data (outro
-  // período, professor ou unidade) já conta.
-  const presencaDoDia = attendance.find((a) => a.studentId === me.id && classes.find((c) => c.id === a.classId)?.date === date) || null;
+  // regra: 1 presença por dia + período. Qualquer presença do aluno nessa data e
+  // nesse período (em qualquer professor ou unidade) já conta; outro período pode.
+  const presencaDoDia =
+    attendance.find((a) => {
+      if (a.studentId !== me.id) return false;
+      const c = classes.find((cl) => cl.id === a.classId);
+      return c?.date === date && c?.period === periodo;
+    }) || null;
   const aulaDoDia = presencaDoDia ? classes.find((c) => c.id === presencaDoDia.classId) : null;
   const alreadyMarked = !!presencaDoDia;
 
@@ -981,6 +987,10 @@ function CheckInCard({ me, units, professores, classes, attendance }) {
           <Select value={unitId} onChange={setUnitId} placeholder="Unidade" options={units.map((u) => ({ value: u.id, label: u.name }))} />
         </div>
         <div>
+          <FieldLabel>Período</FieldLabel>
+          <Select value={periodo} onChange={setPeriodo} placeholder="Período" options={PERIODS.map((p) => ({ value: p, label: p }))} />
+        </div>
+        <div>
           <FieldLabel>Professor</FieldLabel>
           <Select value={teacherId} onChange={setTeacherId} placeholder="Professor" options={professores.map((p) => ({ value: p.id, label: p.name }))} />
         </div>
@@ -1003,10 +1013,6 @@ function CheckInCard({ me, units, professores, classes, attendance }) {
             }}
             className="border rounded-md px-3 py-2 text-sm outline-none"
           />
-        </div>
-        <div>
-          <FieldLabel>Período</FieldLabel>
-          <Select value={periodo} onChange={setPeriodo} disabled={!!fixoCheckIn} placeholder="Período" options={PERIODS.map((p) => ({ value: p, label: p }))} />
         </div>
       </div>
       {avisoPeriodoFixo(units.find((u) => u.id === unitId)?.name, date) && (
@@ -1036,7 +1042,7 @@ function CheckInCard({ me, units, professores, classes, attendance }) {
                 {units.find((u) => u.id === aulaDoDia.unitId)?.name || "—"}
               </>
             )}
-            . Só pode ter 1 presença por dia.
+            . Só pode ter 1 presença por período no mesmo dia; se treinou em outro período hoje, troque o período acima.
           </span>
         </div>
       ) : (

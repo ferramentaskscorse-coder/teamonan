@@ -93,15 +93,17 @@ disso: fechar o app/aba e abrir de novo (ou limpar dados do site no Chrome).
   (admin/professor) continua lançando retroativo, mas com data anterior a hoje aparece o campo
   obrigatório "Justificativa" (`JustificativaRetroativa` em `src/ui.jsx`); a presença grava
   `retroativo`, `justificativa`, `lancadoPorTipo/Nome/Uid` e a lista mostra a justificativa.
-- 1 presença por dia por pessoa (aluno ou professor), em qualquer período/professor/unidade. Aluno vê
-  "Presença já confirmada" (com período, professor e unidade) em vez do botão; equipe vê pop-up ao tentar
-  marcar outra aula no mesmo dia. Só na tela (as regras do Firestore não checam isso).
-  Manutenção tem "Presenças duplicadas no mesmo dia" (desde 06/12/2026): verifica, mostra a lista e,
-  ao confirmar, mantém a primeira presença (confirmedAt mais antigo), apaga as outras e as aulas que
-  ficarem vazias (aula vazia contaria como dia de aula nas faltas).
+- 1 presença por pessoa (aluno ou professor) por dia + período, em qualquer professor/unidade (desde
+  08/12/2026; antes era 1 por dia). Manhã e noite no mesmo dia pode. Aluno vê "Presença já confirmada"
+  (com período, professor e unidade) em vez do botão; equipe vê pop-up ao tentar marcar outra aula no
+  mesmo dia e período. Só na tela (as regras do Firestore não checam isso).
+  Manutenção tem "Presenças duplicadas no mesmo dia e período" (desde 06/12/2026): verifica, mostra a
+  lista e, ao confirmar, mantém a primeira presença (confirmedAt mais antigo), apaga as outras e as aulas
+  que ficarem vazias (aula vazia contaria como dia de aula nas faltas).
 - Grade fixa (`src/grade.js`, pelo nome da unidade): Matraca seg/qua = Noite, ter/qui = Manhã; Academia
-  Takeda seg/qua = Manhã, ter/qui = Noite. Nas telas de presença o período é preenchido e travado nesses
-  dias; outros dias/unidades ficam livres. Manutenção → "Aulas fora da grade" corrige aulas antigas
+  Takeda seg/qua = Manhã, ter/qui = Noite. Nas telas de presença o período vem preenchido nesses dias, mas
+  NÃO fica travado (a pessoa pode treinar em qualquer unidade e período); no "Marcar minha presença" o
+  Período fica logo abaixo da Unidade. Manutenção → "Aulas fora da grade" corrige aulas antigas
   (junta com a aula certa do mesmo professor quando existir). Faltas seguem unidade+período do cadastro
   (ex.: Matraca Noite só tem falta seg/qua); presença em qualquer aula do dia conta.
 - Aula = unidade + dia no Dashboard: várias turmas (períodos/professores) na mesma unidade e dia contam 1.

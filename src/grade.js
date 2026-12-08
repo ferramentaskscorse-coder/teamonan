@@ -1,7 +1,8 @@
 // Grade fixa de horários por unidade (decisão da Karen, 08/12/2026).
 // Matraca: segunda e quarta = Noite; terça e quinta = Manhã.
 // Academia Takeda: segunda e quarta = Manhã; terça e quinta = Noite.
-// Outras unidades ou outros dias: o período é escolhido livremente.
+// Nesses dias o período já vem preenchido, mas pode ser trocado (a pessoa pode
+// treinar em qualquer unidade e período). Outras unidades/dias: sem sugestão.
 // A unidade é reconhecida pelo nome (sem acento, sem diferença de maiúsculas).
 
 function semAcento(str) {
@@ -36,5 +37,5 @@ export function periodoFixo(unitName, dateISO) {
 export function avisoPeriodoFixo(unitName, dateISO) {
   const p = periodoFixo(unitName, dateISO);
   if (!p) return "";
-  return `${unitName} às ${DIAS[diaDaSemana(dateISO)]}s: a aula é sempre no período da ${p.toLowerCase()}.`;
+  return `${unitName} às ${DIAS[diaDaSemana(dateISO)]}s: a aula costuma ser no período da ${p.toLowerCase()} (já preenchido; troque se foi em outro período).`;
 }
