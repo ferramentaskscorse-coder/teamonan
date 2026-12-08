@@ -53,6 +53,37 @@ function frequenciaDe(pessoa, aulas, diasPresente) {
   };
 }
 
+function RoscaFrequencia({ taxa, presentes, esperados }) {
+  const r = 38;
+  const circ = 2 * Math.PI * r;
+  const len = (Math.min(taxa, 100) / 100) * circ;
+  const cor = taxa >= 70 ? C.oliveBright : taxa >= 40 ? C.brass : C.red;
+  return (
+    <svg viewBox="0 0 100 100" className="w-28 h-28" role="img" aria-label={`Frequência de hoje: ${taxa}%`}>
+      <circle cx="50" cy="50" r={r} fill="none" stroke={C.lineSoft} strokeWidth="12" />
+      {len > 0 && (
+        <circle
+          cx="50"
+          cy="50"
+          r={r}
+          fill="none"
+          stroke={cor}
+          strokeWidth="12"
+          strokeDasharray={`${len} ${circ - len}`}
+          transform="rotate(-90 50 50)"
+          strokeLinecap="butt"
+        />
+      )}
+      <text x="50" y="50" textAnchor="middle" fill={C.text} fontSize="18" fontWeight="700">
+        {taxa}%
+      </text>
+      <text x="50" y="64" textAnchor="middle" fill={C.textFaint} fontSize="8">
+        {presentes} de {esperados}
+      </text>
+    </svg>
+  );
+}
+
 function GraficoLinha({ pontos, sufixo = "" }) {
   const passo = 56;
   const alt = 170;
@@ -99,6 +130,8 @@ export default function Dashboard({ units, students, classes, attendance }) {
   const [unitId, setUnitId] = useState("");
   const [teacherId, setTeacherId] = useState("");
   const [periodo, setPeriodo] = useState("");
+  const [verFotos, setVerFotos] = useState(false);
+  const [fotoAberta, setFotoAberta] = useState(null);
   // aluno cujo período do cadastro bate com o filtro de período
   const noPeriodo = (s) => !periodo || s.periodo === periodo;
   const [studentId, setStudentId] = useState("");
@@ -140,7 +173,8 @@ export default function Dashboard({ units, students, classes, attendance }) {
 
   // Alunos aprovados (sem professores), respeitando só o filtro de unidade.
   const totalAlunos = alunos.filter((s) => (s.status || "aprovado") === "aprovado" && (!unitId || s.unitId === unitId) && noPeriodo(s)).length;
-  const totalAulas = contarAulas(scopeClasses);
+  // com aluno no filtro: dias com aula na unidade + período dele
+  const totalAulas = selectedStudent ? frequenciaDe(selectedStudent, scopeClasses, new Set()).diasComAula : contarAulas(scopeClasses);
   const totalPresencas = scopeAttendance.length;
   const mediaPorAula = totalAulas ? (totalPresencas / totalAulas).toFixed(1) : "0";
   // Faltas no recorte atual (mesmo filtro de mês/unidade/professor/aluno), contadas
@@ -270,6 +304,7 @@ export default function Dashboard({ units, students, classes, attendance }) {
           teacherName: professores.find((p) => p.id === cls.teacherId)?.name || "—",
           unitName: units.find((u) => u.id === cls.unitId)?.name || "—",
           hasPhoto: !!a.photoUrl,
+          photoUrl: a.photoUrl || null,
           horaConfirmada,
         };
       })
@@ -347,6 +382,7 @@ export default function Dashboard({ units, students, classes, attendance }) {
     const aulasHoje = classes.filter((c) => c.date === hoje && (!unitId || c.unitId === unitId) && (!periodo || c.period === periodo));
     const ids = new Set(aulasHoje.map((c) => c.id));
     const presHoje = attendance.filter((a) => ids.has(a.classId));
+    const idsTodasHoje = new Set(classes.filter((c) => c.date === hoje).map((c) => c.id));
     const porUnid = units
       .filter((u) => !unitId || u.id === unitId)
       .map((u) => {
@@ -360,11 +396,28 @@ export default function Dashboard({ units, students, classes, attendance }) {
             presencas: presHoje.filter((a) => a.classId === c.id).length,
           }))
           .sort((a, b) => PERIODS.indexOf(a.period) - PERIODS.indexOf(b.period) || a.teacherName.localeCompare(b.teacherName, "pt-BR"));
-        return { id: u.id, name: u.name, aulas: contarAulas(aulasU), presencas: presHoje.filter((a) => idsU.has(a.classId)).length, turmas };
+        // frequência única: alunos aprovados cadastrados na unidade, no período
+        // que teve aula hoje nela; presente = tem presença hoje (em qualquer aula)
+        const periodosHoje = new Set(aulasU.map((c) => c.period));
+        const esperados = alunos.filter(
+          (a) => a.unitId === u.id && (a.status || "aprovado") === "aprovado" && (!a.periodo || periodosHoje.has(a.periodo)) && noPeriodo(a)
+        );
+        const presentesHoje = new Set(attendance.filter((a) => idsTodasHoje.has(a.classId)).map((a) => a.studentId));
+        const presentes = esperados.filter((a) => presentesHoje.has(a.id)).length;
+        return {
+          id: u.id,
+          name: u.name,
+          aulas: contarAulas(aulasU),
+          presencas: presHoje.filter((a) => idsU.has(a.classId)).length,
+          turmas,
+          esperados: esperados.length,
+          presentes,
+          taxa: esperados.length ? Math.round((presentes / esperados.length) * 100) : 0,
+        };
       })
       .filter((u) => u.aulas > 0);
     return { aulas: contarAulas(aulasHoje), presencas: presHoje.length, porUnid };
-  }, [classes, attendance, units, unitId, hoje, students, periodo]);
+  }, [classes, attendance, units, unitId, hoje, students, periodo, alunos]);
 
   // ---- Alunos sem aparecer há mais de 15 dias ----
   const DIAS_AUSENTE = 15;
@@ -463,20 +516,34 @@ export default function Dashboard({ units, students, classes, attendance }) {
                 <span style={{ color: C.textFaint }}>Nenhuma aula registrada hoje ainda.</span>
               ) : (
                 <>
-                  <div style={{ color: C.text }} className="font-semibold">
-                    {hojeResumo.aulas} aula(s) · {hojeResumo.presencas} presença(s)
-                  </div>
-                  <div style={{ color: C.textDim }} className="mt-1.5 flex flex-col gap-0.5">
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
                     {hojeResumo.porUnid.map((u) => (
-                      <div key={u.id}>
-                        {u.name}: {u.aulas} aula(s), {u.presencas} presença(s)
-                        {u.turmas.map((t) => (
-                          <div key={t.id} style={{ color: C.textFaint }} className="text-xs pl-3">
-                            {t.period} · {t.teacherName}: {t.presencas} presença(s)
+                      <div key={u.id} className="flex flex-col items-center text-center gap-1">
+                        <div style={{ color: C.text }} className="font-semibold">
+                          {u.name}
+                        </div>
+                        <RoscaFrequencia taxa={u.taxa} presentes={u.presentes} esperados={u.esperados} />
+                        <div style={{ color: C.textFaint }} className="text-xs">
+                          {u.presentes} de {u.esperados} aluno(s) da unidade presentes
+                        </div>
+                        <details className="text-xs w-full">
+                          <summary style={{ color: C.textDim }} className="cursor-pointer">
+                            {u.presencas} presença(s) no total · ver turmas
+                          </summary>
+                          <div className="mt-1 flex flex-col gap-0.5 text-left">
+                            {u.turmas.map((t) => (
+                              <div key={t.id} style={{ color: C.textFaint }}>
+                                {t.period} · {t.teacherName}: {t.presencas}
+                              </div>
+                            ))}
                           </div>
-                        ))}
+                        </details>
                       </div>
                     ))}
+                  </div>
+                  <div style={{ color: C.textFaint }} className="text-xs mt-3">
+                    Frequência de hoje = alunos cadastrados na unidade (no período que teve aula hoje) que marcaram presença hoje.
+                    O total de presenças inclui professores e alunos de outras unidades.
                   </div>
                 </>
               )}
@@ -887,7 +954,18 @@ export default function Dashboard({ units, students, classes, attendance }) {
 
           {selectedStudent && (
             <div>
-              <SectionTitle>Histórico de presenças — {selectedStudent.name}</SectionTitle>
+              <div className="flex items-center justify-between mb-2 gap-2">
+                <SectionTitle>Histórico de presenças — {selectedStudent.name}</SectionTitle>
+                {historicoAluno.some((h) => h.photoUrl) && (
+                  <button
+                    onClick={() => setVerFotos(true)}
+                    style={{ background: C.bgRaised, borderColor: C.line, color: C.text }}
+                    className="border rounded-md px-3 py-1.5 text-xs font-medium shrink-0 -mt-2"
+                  >
+                    Ver fotos ({historicoAluno.filter((h) => h.photoUrl).length})
+                  </button>
+                )}
+              </div>
               <div style={{ background: C.bgPanel, borderColor: C.line }} className="border rounded-md overflow-hidden">
                 {historicoAluno.length === 0 && (
                   <div style={{ color: C.textFaint }} className="text-sm px-4 py-6 text-center">
@@ -914,6 +992,61 @@ export default function Dashboard({ units, students, classes, attendance }) {
             </div>
           )}
         </>
+      )}
+
+      {verFotos && selectedStudent && (
+        <div onClick={() => setVerFotos(false)} style={{ background: "rgba(0,0,0,0.75)" }} className="fixed inset-0 z-50 flex items-start justify-center p-4 overflow-y-auto">
+          <div
+            onClick={(e) => e.stopPropagation()}
+            style={{ background: C.bgPanel, borderColor: C.line }}
+            className="border rounded-md w-full max-w-3xl p-4 my-4"
+          >
+            <div className="flex items-center justify-between mb-3 gap-2">
+              <div style={{ color: C.text }} className="font-semibold text-sm">
+                Fotos de presença — {selectedStudent.name}
+              </div>
+              <button onClick={() => setVerFotos(false)} style={{ color: C.textDim }} className="text-xs underline underline-offset-2">
+                Fechar
+              </button>
+            </div>
+            <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
+              {historicoAluno.map((h) => (
+                <div key={h.id} style={{ background: C.bgRaised, borderColor: C.line }} className="border rounded-md overflow-hidden flex flex-col">
+                  {h.photoUrl ? (
+                    <button onClick={() => setFotoAberta(h)} className="block">
+                      <img src={h.photoUrl} alt={`Foto de ${fmtDate(h.date)}`} className="w-full h-40 object-cover" />
+                    </button>
+                  ) : (
+                    <div style={{ color: C.textFaint }} className="h-40 flex items-center justify-center text-xs text-center px-2">
+                      Sem foto (lançada pela equipe)
+                    </div>
+                  )}
+                  <div className="p-2 text-xs">
+                    <div style={{ color: C.text }} className="font-semibold">
+                      {fmtDate(h.date)} · {h.period}
+                    </div>
+                    <div style={{ color: C.textFaint }}>
+                      {h.unitName} · {h.teacherName}
+                      {h.horaConfirmada ? ` · ${h.horaConfirmada}` : ""}
+                    </div>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {fotoAberta && (
+        <div onClick={() => setFotoAberta(null)} style={{ background: "rgba(0,0,0,0.9)" }} className="fixed inset-0 z-[60] flex flex-col items-center justify-center p-4 gap-2">
+          <img src={fotoAberta.photoUrl} alt="Foto ampliada" className="max-w-full max-h-[85vh] rounded-md object-contain" />
+          <div style={{ color: C.text }} className="text-sm">
+            {fmtDate(fotoAberta.date)} · {fotoAberta.period} · {fotoAberta.unitName}
+          </div>
+          <div style={{ color: C.textFaint }} className="text-xs">
+            Toque para fechar
+          </div>
+        </div>
       )}
 
       <div>
