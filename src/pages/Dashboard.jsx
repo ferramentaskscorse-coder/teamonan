@@ -179,23 +179,28 @@ export default function Dashboard({ units, students, classes, attendance }) {
     });
   }, [unitsInScope, scopeClasses, scopeAttendance, alunos, diasPresentePorPessoa]);
 
-  const studentsInScope = studentId ? alunos.filter((s) => s.id === studentId) : alunos.filter((s) => !unitId || s.unitId === unitId);
+  // com unidade no filtro, também entram alunos de outras unidades que marcaram presença nela (visitantes)
+  const studentsInScope = studentId
+    ? alunos.filter((s) => s.id === studentId)
+    : alunos.filter((s) => !unitId || s.unitId === unitId || diasDe(s.id).size > 0);
   const porAluno = useMemo(() => {
     return studentsInScope
       .map((s) => {
         const f = frequenciaDe(s, scopeClasses, diasDe(s.id));
+        const visitante = !!unitId && s.unitId !== unitId;
         return {
           id: s.id,
           name: s.name,
           unitName: units.find((u) => u.id === s.unitId)?.name || "—",
           periodo: s.periodo || "",
-          diasComAula: f.diasComAula,
+          visitante,
+          diasComAula: visitante ? null : f.diasComAula,
           presencas: f.diasPresente,
-          taxa: f.taxa,
+          taxa: visitante ? null : f.taxa,
         };
       })
-      .sort((a, b) => (b.taxa ?? -1) - (a.taxa ?? -1));
-  }, [studentsInScope, units, scopeClasses, diasPresentePorPessoa]);
+      .sort((a, b) => a.visitante - b.visitante || (b.taxa ?? -1) - (a.taxa ?? -1) || b.presencas - a.presencas);
+  }, [studentsInScope, units, scopeClasses, diasPresentePorPessoa, unitId]);
 
   // ---- Professores: aulas dadas e frequência ----
   const professorSel = teacherId ? professores.find((p) => p.id === teacherId) : null;
@@ -741,9 +746,14 @@ export default function Dashboard({ units, students, classes, attendance }) {
                         <td style={{ color: C.textDim }} className="px-4 py-2.5">
                           {r.unitName}
                           {r.periodo && <div style={{ color: C.textFaint }} className="text-xs">{r.periodo}</div>}
+                          {r.visitante && (
+                            <div style={{ color: C.brass }} className="text-xs">
+                              treinou aqui (cadastro em outra unidade)
+                            </div>
+                          )}
                         </td>
                         <td style={{ color: C.textDim }} className="px-4 py-2.5 text-right">
-                          {r.diasComAula}
+                          {r.diasComAula ?? "—"}
                         </td>
                         <td style={{ color: C.textDim }} className="px-4 py-2.5 text-right">
                           {r.presencas}
@@ -761,7 +771,8 @@ export default function Dashboard({ units, students, classes, attendance }) {
 
           <div style={{ color: C.textFaint }} className="text-xs -mt-4">
             Dias com aula = dias em que houve aula na unidade e no período do aluno (várias turmas no mesmo dia contam 1). Presenças = dias
-            com presença. Frequência = parte dos dias com aula em que ele esteve presente.
+            com presença. Frequência = parte dos dias com aula em que ele esteve presente. Com uma unidade no filtro, aparecem também
+            os alunos de outras unidades que treinaram nela (só com as presenças nessa unidade).
           </div>
 
           {!studentId && porProfessor.length > 0 && (
