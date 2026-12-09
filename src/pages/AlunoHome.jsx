@@ -1183,6 +1183,11 @@ function CheckInCard({ me, units, professores, classes, attendance }) {
               </>
             )}
             . Só pode ter 1 presença por período no mesmo dia; se treinou em outro período hoje, troque o período acima.
+            {presencaDoDia?.observacao && (
+              <span style={{ color: C.brass }} className="block text-xs mt-1">
+                Obs. da equipe: {presencaDoDia.observacao}
+              </span>
+            )}
           </span>
         </div>
       ) : (
