@@ -1,11 +1,11 @@
 import { useState, useEffect } from "react";
-import { collection, addDoc, deleteDoc, doc, serverTimestamp } from "firebase/firestore";
+import { collection, addDoc, deleteDoc, doc, serverTimestamp, writeBatch } from "firebase/firestore";
 import { Check, AlertTriangle } from "lucide-react";
 import { db, auth } from "../firebase";
 import { professoresComMestre, nomeProfessor } from "../data";
 import { C, PERIODS, fmtDate, todayISO } from "../theme";
 import { periodoFixo, avisoPeriodoFixo } from "../grade";
-import { Select, FieldLabel, EmptyState, Modal, JustificativaRetroativa, MarcaRetroativa } from "../ui";
+import { Select, FieldLabel, EmptyState, Modal, JustificativaRetroativa, MarcaRetroativa, ObservacaoGeral, SelecionarTodos, ConfirmarTodos } from "../ui";
 
 export default function Presenca({ units, students, classes, attendance }) {
   const [selUnit, setSelUnit] = useState("");
@@ -15,12 +15,21 @@ export default function Presenca({ units, students, classes, attendance }) {
   const [popup, setPopup] = useState(null);
   const [busy, setBusy] = useState(false);
   const [justificativa, setJustificativa] = useState("");
+  const [observacao, setObservacao] = useState("");
+  const [todos, setTodos] = useState(false);
+  const [resultadoTodos, setResultadoTodos] = useState("");
 
   // grade fixa (Matraca/Takeda): período definido pela unidade + dia da semana
   const fixo = periodoFixo(units.find((u) => u.id === selUnit)?.name, selDate);
   useEffect(() => {
     if (fixo) setSelPeriod(fixo);
   }, [fixo]);
+
+  // trocou a aula: desmarca o "Selecionar todos" e limpa o resultado
+  useEffect(() => {
+    setTodos(false);
+    setResultadoTodos("");
+  }, [selUnit, selTeacher, selDate, selPeriod]);
 
   const professores = professoresComMestre(students);
   const ready = selUnit && selTeacher && selDate && selPeriod;
@@ -32,9 +41,16 @@ export default function Presenca({ units, students, classes, attendance }) {
     (c) => c.unitId === selUnit && c.period === selPeriod && c.teacherId === selTeacher && c.date === selDate
   );
 
-  // lista de quem pode ser marcado presente: alunos e professores da unidade selecionada
+  // lista: quem está cadastrado na unidade E no período escolhidos (professor sem
+  // período fixo da unidade também entra), mais quem já tem presença nessa aula
   const roster = students
-    .filter((s) => s.unitId === selUnit && s.status !== "bloqueado")
+    .filter(
+      (s) =>
+        (s.unitId === selUnit &&
+          s.status !== "bloqueado" &&
+          (s.periodo === selPeriod || (s.tipo === "professor" && !s.periodo))) ||
+        (currentClass && attendance.some((a) => a.classId === currentClass.id && a.studentId === s.id))
+    )
     .sort((a, b) => a.name.localeCompare(b.name, "pt-BR"));
 
   function registroDe(personId) {
@@ -42,19 +58,77 @@ export default function Presenca({ units, students, classes, attendance }) {
     return attendance.find((a) => a.classId === currentClass.id && a.studentId === personId) || null;
   }
 
+  // regra: 1 presença por pessoa por dia + período — conflito é outra aula na
+  // mesma data e no mesmo período (qualquer professor/unidade). Manhã e noite pode.
+  function conflitoDe(personId) {
+    return (
+      attendance.find((a) => {
+        if (a.studentId !== personId) return false;
+        const cls = classes.find((c) => c.id === a.classId);
+        if (!cls) return false;
+        if (cls.date !== selDate || cls.period !== selPeriod) return false;
+        if (currentClass && cls.id === currentClass.id) return false;
+        return true;
+      }) || null
+    );
+  }
+
+  // campos extras gravados em cada presença lançada por aqui
+  function extrasPresenca() {
+    return {
+      ...(retroativa
+        ? { retroativo: true, justificativa: justificativa.trim(), lancadoPorTipo: "admin", lancadoPorNome: "admin", lancadoPorUid: auth.currentUser?.uid || null }
+        : {}),
+      ...(observacao.trim() ? { observacao: observacao.trim() } : {}),
+    };
+  }
+
+  // "Selecionar todos": quem ainda não tem presença nessa aula nem em outra aula do
+  // mesmo dia e período (o professor da aula fica de fora: ele conta por dar a aula)
+  const semPresenca = roster.filter((p) => !registroDe(p.id) && p.id !== selTeacher);
+  const paraTodos = semPresenca.filter((p) => !conflitoDe(p.id));
+  const comConflito = semPresenca.filter((p) => conflitoDe(p.id));
+
+  async function confirmarTodos() {
+    if (!ready || busy || faltaJustificativa || paraTodos.length === 0) return;
+    setBusy(true);
+    setResultadoTodos("");
+    try {
+      let classId = currentClass?.id;
+      if (!classId) {
+        const ref = await addDoc(collection(db, "classes"), { unitId: selUnit, period: selPeriod, teacherId: selTeacher, date: selDate });
+        classId = ref.id;
+      }
+      const batch = writeBatch(db);
+      for (const p of paraTodos) {
+        batch.set(doc(collection(db, "attendance")), {
+          classId,
+          studentId: p.id,
+          studentUid: p.uid || null,
+          confirmedAt: serverTimestamp(),
+          ...extrasPresenca(),
+        });
+      }
+      await batch.commit();
+      setResultadoTodos(
+        `Presença confirmada para ${paraTodos.length} pessoa(s).` +
+          (comConflito.length
+            ? ` ${comConflito.length} já tinha(m) presença em outra aula nesse dia e período e ficou(aram) de fora: ${comConflito.map((p) => p.name).join(", ")}.`
+            : "")
+      );
+      setTodos(false);
+    } catch (e) {
+      console.error(e);
+      setResultadoTodos("Não consegui confirmar. Tente de novo. (" + (e.code || e.message || e) + ")");
+    } finally {
+      setBusy(false);
+    }
+  }
+
   async function toggleAttendance(personId, personName) {
     if (!ready || busy) return;
 
-    // regra: 1 presença por pessoa por dia + período — conflito é outra aula na
-    // mesma data e no mesmo período (qualquer professor/unidade). Manhã e noite pode.
-    const conflict = attendance.find((a) => {
-      if (a.studentId !== personId) return false;
-      const cls = classes.find((c) => c.id === a.classId);
-      if (!cls) return false;
-      if (cls.date !== selDate || cls.period !== selPeriod) return false;
-      if (currentClass && cls.id === currentClass.id) return false;
-      return true;
-    });
+    const conflict = conflitoDe(personId);
 
     if (conflict) {
       const cls = classes.find((c) => c.id === conflict.classId);
@@ -91,9 +165,7 @@ export default function Presenca({ units, students, classes, attendance }) {
         studentId: personId,
         studentUid: students.find((s) => s.id === personId)?.uid || null,
         confirmedAt: serverTimestamp(),
-        ...(retroativa
-          ? { retroativo: true, justificativa: justificativa.trim(), lancadoPorTipo: "admin", lancadoPorNome: "admin", lancadoPorUid: auth.currentUser?.uid || null }
-          : {}),
+        ...extrasPresenca(),
       });
     } finally {
       setBusy(false);
@@ -149,11 +221,24 @@ export default function Presenca({ units, students, classes, attendance }) {
 
       {professores.length > 0 && !ready && <EmptyState text="Selecione unidade, professor, data e período para abrir a lista." />}
 
-      {ready && roster.length === 0 && <EmptyState text="Nenhum aluno ou professor cadastrado nessa unidade ainda." />}
+      {ready && roster.length === 0 && <EmptyState text="Ninguém cadastrado nessa unidade e nesse período." />}
 
       {ready && retroativa && (
         <div className="mb-3">
           <JustificativaRetroativa value={justificativa} onChange={setJustificativa} />
+        </div>
+      )}
+
+      {ready && roster.length > 0 && (
+        <div style={{ background: C.bgPanel, borderColor: C.line }} className="border rounded-md p-4 mb-3 flex flex-col gap-3">
+          <ObservacaoGeral value={observacao} onChange={setObservacao} />
+          <SelecionarTodos
+            marcado={todos}
+            onChange={(v) => {
+              setTodos(v);
+              setResultadoTodos("");
+            }}
+          />
         </div>
       )}
 
@@ -193,13 +278,18 @@ export default function Presenca({ units, students, classes, attendance }) {
                       <div className="flex justify-center">
                         <button
                           onClick={() => toggleAttendance(p.id, p.name)}
-                          style={{ background: checked ? C.olive : "transparent", borderColor: checked ? C.olive : C.line }}
+                          style={{
+                            background: checked ? C.olive : "transparent",
+                            borderColor: checked || (todos && paraTodos.includes(p)) ? C.olive : C.line,
+                            borderStyle: !checked && todos && paraTodos.includes(p) ? "dashed" : "solid",
+                          }}
                           className="w-8 h-8 rounded-md border flex items-center justify-center disabled:opacity-50"
                           aria-label={`Marcar presença de ${p.name}`}
                           disabled={busy || (!checked && faltaJustificativa)}
                           title={!checked && faltaJustificativa ? "Escreva a justificativa da presença retroativa" : undefined}
                         >
                           {checked && <Check size={16} color={C.text} />}
+                          {!checked && todos && paraTodos.includes(p) && <Check size={16} color={C.olive} />}
                         </button>
                       </div>
                     </td>
@@ -209,6 +299,18 @@ export default function Presenca({ units, students, classes, attendance }) {
             </tbody>
           </table>
         </div>
+      )}
+
+      {ready && roster.length > 0 && (todos || resultadoTodos) && (
+        <ConfirmarTodos
+          mostrarBotao={todos}
+          faltam={paraTodos.length}
+          onConfirmar={confirmarTodos}
+          busy={busy}
+          bloqueado={faltaJustificativa}
+          motivoBloqueio="Escreva a justificativa da presença retroativa acima."
+          resultado={resultadoTodos}
+        />
       )}
 
       {popup && (

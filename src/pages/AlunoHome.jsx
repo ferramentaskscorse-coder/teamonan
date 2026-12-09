@@ -1,11 +1,11 @@
 import { useState, useEffect } from "react";
-import { collection, onSnapshot, addDoc, updateDoc, deleteDoc, doc, setDoc, getDoc, query, where, serverTimestamp } from "firebase/firestore";
+import { collection, onSnapshot, addDoc, updateDoc, deleteDoc, doc, setDoc, getDoc, query, where, serverTimestamp, writeBatch } from "firebase/firestore";
 import { Camera, Check, LogOut, Pencil, AlertTriangle, Loader2, Users, Clock, X, Home, CalendarDays } from "lucide-react";
 import { db, auth, logoutAny, setCpfIndex, getMyRole, getCpfIndexEntry, pedirEmailRecuperacao } from "../firebase";
 import { createStudent, approveStudent, rejectStudent, mergeStudents, NOME_MESTRE, professoresComMestre, nomeProfessor } from "../data";
 import { periodoFixo, avisoPeriodoFixo } from "../grade";
 import { C, PERIODS, GRAUS, tipoFromGrau, fmtDate, todayISO, grauEdicaoLiberada, calcularIdade, ehMenorDeIdade, compressPhoto } from "../theme";
-import { Select, FieldLabel, Modal, TermoAceite, FotoCampo, BlocoResponsavel, validarResponsavel, DocumentosConferencia, faltandoParaAprovar, RecusaModal, JustificativaRetroativa, MarcaRetroativa, NavTab } from "../ui";
+import { Select, FieldLabel, Modal, TermoAceite, FotoCampo, BlocoResponsavel, validarResponsavel, DocumentosConferencia, faltandoParaAprovar, RecusaModal, JustificativaRetroativa, MarcaRetroativa, NavTab, ObservacaoGeral, SelecionarTodos, ConfirmarTodos } from "../ui";
 import { avisoFaltas, contarFaltas } from "../faltas";
 import { CadastroPresencialModal } from "../CadastroPresencial";
 import MinhasPresencas from "../MinhasPresencas";
@@ -754,7 +754,10 @@ function TurmaCard({ me, units, students, classes, attendance }) {
   const [popup, setPopup] = useState(null);
   const [busy, setBusy] = useState(false);
   const [justificativa, setJustificativa] = useState("");
-  // grade fixa (Matraca/Takeda): período definido pela unidade + dia da semana
+  const [observacao, setObservacao] = useState("");
+  const [todos, setTodos] = useState(false);
+  const [resultadoTodos, setResultadoTodos] = useState("");
+  // grade fixa (Matraca/Takeda/Iron): período definido pela unidade + dia da semana
   const fixoTurma = periodoFixo(units.find((u) => u.id === unitId)?.name, date);
   useEffect(() => {
     if (fixoTurma) setPeriodo(fixoTurma);
@@ -765,26 +768,95 @@ function TurmaCard({ me, units, students, classes, attendance }) {
   const retroativa = !!date && date < todayISO();
   const faltaJustificativa = retroativa && !justificativa.trim();
   const currentClass = classes.find((c) => c.unitId === unitId && c.period === periodo && c.teacherId === me.id && c.date === date);
-  const roster = students.filter((s) => s.unitId === unitId && s.status !== "bloqueado").sort((a, b) => a.name.localeCompare(b.name, "pt-BR"));
+  // lista: quem está cadastrado na unidade E no período (professor sem período
+  // fixo da unidade também entra), mais quem já tem presença nessa aula
+  const roster = students
+    .filter(
+      (s) =>
+        (s.unitId === unitId && s.status !== "bloqueado" && (s.periodo === periodo || (s.tipo === "professor" && !s.periodo))) ||
+        (currentClass && attendance.some((a) => a.classId === currentClass.id && a.studentId === s.id))
+    )
+    .sort((a, b) => a.name.localeCompare(b.name, "pt-BR"));
+
+  useEffect(() => {
+    setTodos(false);
+    setResultadoTodos("");
+  }, [unitId, date, periodo]);
 
   function registroDe(personId) {
     if (!currentClass) return null;
     return attendance.find((a) => a.classId === currentClass.id && a.studentId === personId) || null;
   }
 
+  // regra: 1 presença por pessoa por dia + período (qualquer professor/unidade).
+  // Manhã e noite no mesmo dia pode.
+  function conflitoDe(personId) {
+    return (
+      attendance.find((a) => {
+        if (a.studentId !== personId) return false;
+        const cls = classes.find((c) => c.id === a.classId);
+        if (!cls) return false;
+        if (cls.date !== date || cls.period !== periodo) return false;
+        if (currentClass && cls.id === currentClass.id) return false;
+        return true;
+      }) || null
+    );
+  }
+
+  function extrasPresenca() {
+    return {
+      ...(retroativa
+        ? { retroativo: true, justificativa: justificativa.trim(), lancadoPorTipo: "professor", lancadoPorNome: me.name || "", lancadoPorUid: auth.currentUser?.uid || null }
+        : {}),
+      ...(observacao.trim() ? { observacao: observacao.trim() } : {}),
+    };
+  }
+
+  // "Selecionar todos": quem ainda não tem presença (o próprio professor fica de fora: ele conta por dar a aula)
+  const semPresenca = roster.filter((p) => !registroDe(p.id) && p.id !== me.id);
+  const paraTodos = semPresenca.filter((p) => !conflitoDe(p.id));
+  const comConflito = semPresenca.filter((p) => conflitoDe(p.id));
+
+  async function confirmarTodos() {
+    if (!ready || busy || faltaJustificativa || paraTodos.length === 0) return;
+    setBusy(true);
+    setResultadoTodos("");
+    try {
+      let classId = currentClass?.id;
+      if (!classId) {
+        const ref1 = await addDoc(collection(db, "classes"), { unitId, period: periodo, teacherId: me.id, date });
+        classId = ref1.id;
+      }
+      const batch = writeBatch(db);
+      for (const p of paraTodos) {
+        batch.set(doc(collection(db, "attendance")), {
+          classId,
+          studentId: p.id,
+          studentUid: p.uid || null,
+          confirmedAt: serverTimestamp(),
+          ...extrasPresenca(),
+        });
+      }
+      await batch.commit();
+      setResultadoTodos(
+        `Presença confirmada para ${paraTodos.length} pessoa(s).` +
+          (comConflito.length
+            ? ` ${comConflito.length} já tinha(m) presença em outra aula nesse dia e período e ficou(aram) de fora: ${comConflito.map((p) => p.name).join(", ")}.`
+            : "")
+      );
+      setTodos(false);
+    } catch (e) {
+      console.error(e);
+      setResultadoTodos("Não consegui confirmar. Tente de novo. (" + (e.code || e.message || e) + ")");
+    } finally {
+      setBusy(false);
+    }
+  }
+
   async function toggleAttendance(personId, personName) {
     if (!ready || busy) return;
 
-    const conflict = attendance.find((a) => {
-      if (a.studentId !== personId) return false;
-      const cls = classes.find((c) => c.id === a.classId);
-      if (!cls) return false;
-      // regra: 1 presença por pessoa por dia + período (qualquer professor/unidade).
-      // Manhã e noite no mesmo dia pode.
-      if (cls.date !== date || cls.period !== periodo) return false;
-      if (currentClass && cls.id === currentClass.id) return false;
-      return true;
-    });
+    const conflict = conflitoDe(personId);
     if (conflict) {
       const cls = classes.find((c) => c.id === conflict.classId);
       const teacherName = nomeProfessor(cls.teacherId, students);
@@ -814,9 +886,7 @@ function TurmaCard({ me, units, students, classes, attendance }) {
         studentId: personId,
         studentUid: students.find((s) => s.id === personId)?.uid || null,
         confirmedAt: serverTimestamp(),
-        ...(retroativa
-          ? { retroativo: true, justificativa: justificativa.trim(), lancadoPorTipo: "professor", lancadoPorNome: me.name || "", lancadoPorUid: auth.currentUser?.uid || null }
-          : {}),
+        ...extrasPresenca(),
       });
     } finally {
       setBusy(false);
@@ -866,11 +936,24 @@ function TurmaCard({ me, units, students, classes, attendance }) {
 
       {ready && roster.length === 0 && (
         <div style={{ color: C.textFaint }} className="text-xs">
-          Nenhum aluno cadastrado nessa unidade ainda.
+          Ninguém cadastrado nessa unidade e nesse período.
         </div>
       )}
 
       {ready && retroativa && <JustificativaRetroativa value={justificativa} onChange={setJustificativa} />}
+
+      {ready && roster.length > 0 && (
+        <>
+          <ObservacaoGeral value={observacao} onChange={setObservacao} />
+          <SelecionarTodos
+            marcado={todos}
+            onChange={(v) => {
+              setTodos(v);
+              setResultadoTodos("");
+            }}
+          />
+        </>
+      )}
 
       {ready && roster.length > 0 && (
         <div style={{ borderColor: C.line }} className="border rounded-md overflow-hidden">
@@ -900,15 +983,32 @@ function TurmaCard({ me, units, students, classes, attendance }) {
                   onClick={() => toggleAttendance(p.id, p.name)}
                   disabled={busy || (!checked && faltaJustificativa)}
                   title={!checked && faltaJustificativa ? "Escreva a justificativa da presença retroativa" : undefined}
-                  style={{ background: checked ? C.olive : "transparent", borderColor: checked ? C.olive : C.line }}
+                  style={{
+                    background: checked ? C.olive : "transparent",
+                    borderColor: checked || (todos && paraTodos.includes(p)) ? C.olive : C.line,
+                    borderStyle: !checked && todos && paraTodos.includes(p) ? "dashed" : "solid",
+                  }}
                   className="w-7 h-7 rounded-md border flex items-center justify-center disabled:opacity-50 shrink-0"
                 >
                   {checked && <Check size={14} color={C.text} />}
+                  {!checked && todos && paraTodos.includes(p) && <Check size={14} color={C.olive} />}
                 </button>
               </div>
             );
           })}
         </div>
+      )}
+
+      {ready && roster.length > 0 && (todos || resultadoTodos) && (
+        <ConfirmarTodos
+          mostrarBotao={todos}
+          faltam={paraTodos.length}
+          onConfirmar={confirmarTodos}
+          busy={busy}
+          bloqueado={faltaJustificativa}
+          motivoBloqueio="Escreva a justificativa da presença retroativa acima."
+          resultado={resultadoTodos}
+        />
       )}
 
       {popup && (
@@ -1083,6 +1183,11 @@ function CheckInCard({ me, units, professores, classes, attendance }) {
               </>
             )}
             . Só pode ter 1 presença por período no mesmo dia; se treinou em outro período hoje, troque o período acima.
+            {presencaDoDia?.observacao && (
+              <span style={{ color: C.brass }} className="block text-xs mt-1">
+                Obs. da equipe: {presencaDoDia.observacao}
+              </span>
+            )}
           </span>
         </div>
       ) : (

@@ -373,6 +373,7 @@ export default function Dashboard({ units, students, classes, attendance }) {
           unitName: units.find((u) => u.id === cls.unitId)?.name || "—",
           hasPhoto: !!a.photoUrl,
           photoUrl: a.photoUrl || null,
+          observacao: a.observacao || "",
           horaConfirmada,
         };
       })
@@ -1227,6 +1228,11 @@ export default function Dashboard({ units, students, classes, attendance }) {
                         {h.teacherName} · {h.unitName}
                         {h.hasPhoto ? " · com foto" : ""}
                       </div>
+                      {h.observacao && (
+                        <div style={{ color: C.brass }} className="text-xs break-words">
+                          Obs.: {h.observacao}
+                        </div>
+                      )}
                     </div>
                   </div>
                 ))}
