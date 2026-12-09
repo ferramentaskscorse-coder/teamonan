@@ -1,6 +1,7 @@
 // Grade fixa de horários por unidade (decisão da Karen, 08/12/2026).
 // Matraca: segunda e quarta = Noite; terça e quinta = Manhã.
 // Academia Takeda: segunda e quarta = Manhã; terça e quinta = Noite.
+// Academia Iron: terça e quinta = Noite (09/12/2026).
 // Nesses dias o período já vem preenchido, mas pode ser trocado (a pessoa pode
 // treinar em qualquer unidade e período). Outras unidades/dias: sem sugestão.
 // A unidade é reconhecida pelo nome (sem acento, sem diferença de maiúsculas).
@@ -17,6 +18,7 @@ const DIAS = ["domingo", "segunda", "terça", "quarta", "quinta", "sexta", "sáb
 const GRADE = [
   { chave: "matraca", dias: { 1: "Noite", 3: "Noite", 2: "Manhã", 4: "Manhã" } },
   { chave: "takeda", dias: { 1: "Manhã", 3: "Manhã", 2: "Noite", 4: "Noite" } },
+  { chave: "iron", dias: { 2: "Noite", 4: "Noite" } },
 ];
 
 export function diaDaSemana(dateISO) {

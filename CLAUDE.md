@@ -120,11 +120,19 @@ disso: fechar o app/aba e abrir de novo (ou limpar dados do site no Chrome).
   lista e, ao confirmar, mantém a primeira presença (confirmedAt mais antigo), apaga as outras e as aulas
   que ficarem vazias (aula vazia contaria como dia de aula nas faltas).
 - Grade fixa (`src/grade.js`, pelo nome da unidade): Matraca seg/qua = Noite, ter/qui = Manhã; Academia
-  Takeda seg/qua = Manhã, ter/qui = Noite. Nas telas de presença o período vem preenchido nesses dias, mas
+  Takeda seg/qua = Manhã, ter/qui = Noite; Academia Iron ter/qui = Noite. Nas telas de presença o período vem preenchido nesses dias, mas
   NÃO fica travado (a pessoa pode treinar em qualquer unidade e período); no "Marcar minha presença" o
   Período fica logo abaixo da Unidade. Manutenção → "Aulas fora da grade" corrige aulas antigas
   (junta com a aula certa do mesmo professor quando existir). Faltas seguem unidade+período do cadastro
   (ex.: Matraca Noite só tem falta seg/qua); presença em qualquer aula do dia conta.
+- Telas de presença da equipe (admin `Presenca.jsx` e professor `TurmaCard`): a lista mostra só quem está
+  cadastrado na unidade E no período escolhidos (professor sem período da unidade também entra), mais quem
+  já tem presença nessa aula. Campo "Observação geral" (`ObservacaoGeral` em `src/ui.jsx`, opcional): fica
+  gravado como `observacao` em cada presença marcada enquanto estiver preenchido; aparece na lista, no
+  histórico do Painel e em "Minhas presenças". Caixinha "Selecionar todos" (`SelecionarTodos`) marca
+  tracejado quem ainda não tem presença e mostra embaixo "Confirmar presença de todos (N)"
+  (`ConfirmarTodos`): grava em lote (writeBatch), pula quem já tem presença no mesmo dia+período em
+  outra aula (avisa os nomes) e o próprio professor da aula. Uso típico: aula cancelada (chuva etc.).
 - Aula = unidade + dia no Dashboard: várias turmas (períodos/professores) na mesma unidade e dia contam 1.
 - Unidades: lista mostra pessoas e dias com aula; unidade com aulas não pode ser excluída; ao excluir uma
   com pessoas, elas são movidas para a unidade escolhida.

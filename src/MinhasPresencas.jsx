@@ -33,6 +33,7 @@ export default function MinhasPresencas({ me, units, students, classes, attendan
         period: c.period,
         unitName: unitName(c.unitId),
         teacherName: nomeProfessor(c.teacherId, students),
+        observacao: a.observacao || "",
         hora: a.confirmedAt?.toDate ? a.confirmedAt.toDate().toLocaleTimeString("pt-BR", { timeZone: FUSO, hour: "2-digit", minute: "2-digit" }) : null,
       });
     }
@@ -150,6 +151,11 @@ export default function MinhasPresencas({ me, units, students, classes, attendan
                     {l.teacherName ? ` · professor ${l.teacherName}` : ""}
                     {l.hora ? ` · às ${l.hora}` : ""}
                   </div>
+                  {l.observacao && (
+                    <div style={{ color: C.brass }} className="text-xs break-words">
+                      Obs.: {l.observacao}
+                    </div>
+                  )}
                 </div>
               </div>
             ))}

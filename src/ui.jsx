@@ -529,12 +529,84 @@ export function JustificativaRetroativa({ value, onChange }) {
   );
 }
 
-// Linha pequena embaixo do nome quando a presença foi lançada como retroativa.
+// Linha pequena embaixo do nome quando a presença foi lançada como retroativa
+// e/ou tem observação geral.
 export function MarcaRetroativa({ registro }) {
-  if (!registro?.retroativo) return null;
+  if (!registro?.retroativo && !registro?.observacao) return null;
   return (
-    <div style={{ color: C.textFaint }} className="text-xs mt-0.5 break-words">
-      Retroativa{registro.lancadoPorNome ? ` (por ${registro.lancadoPorNome})` : ""}: {registro.justificativa}
+    <>
+      {registro.retroativo && (
+        <div style={{ color: C.textFaint }} className="text-xs mt-0.5 break-words">
+          Retroativa{registro.lancadoPorNome ? ` (por ${registro.lancadoPorNome})` : ""}: {registro.justificativa}
+        </div>
+      )}
+      {registro.observacao && (
+        <div style={{ color: C.brass }} className="text-xs mt-0.5 break-words">
+          Obs.: {registro.observacao}
+        </div>
+      )}
+    </>
+  );
+}
+
+// Campo "Observação geral" da tela de presença da equipe: vai gravada em cada
+// presença marcada enquanto estiver preenchida (ex.: "aula cancelada pela chuva").
+export function ObservacaoGeral({ value, onChange }) {
+  return (
+    <label className="flex flex-col gap-1">
+      <span style={{ color: C.textFaint }} className="text-xs font-medium">
+        Observação geral (opcional)
+      </span>
+      <textarea
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+        rows={2}
+        maxLength={300}
+        placeholder="Ex.: aula cancelada por causa da chuva; presença dada para todos."
+        style={{ background: C.bgRaised, borderColor: C.line, color: C.text }}
+        className="border rounded-md px-3 py-2 text-sm resize-none outline-none"
+      />
+      <span style={{ color: C.textFaint }} className="text-xs">
+        Fica gravada em cada presença marcada a partir de agora.
+      </span>
+    </label>
+  );
+}
+
+// Caixinha "Selecionar todos" (fica acima da lista) e o botão "Confirmar presença
+// de todos" (fica embaixo da lista, só aparece com a caixinha marcada).
+export function SelecionarTodos({ marcado, onChange }) {
+  return (
+    <label className="flex items-center gap-2 text-sm cursor-pointer select-none" style={{ color: C.text }}>
+      <input type="checkbox" checked={marcado} onChange={(e) => onChange(e.target.checked)} className="w-4 h-4" style={{ accentColor: C.olive }} />
+      Selecionar todos
+    </label>
+  );
+}
+
+export function ConfirmarTodos({ mostrarBotao = true, faltam, onConfirmar, busy, bloqueado, motivoBloqueio, resultado }) {
+  return (
+    <div className="flex flex-col gap-2 mt-3">
+      {mostrarBotao && (
+      <button
+        onClick={onConfirmar}
+        disabled={busy || bloqueado || faltam === 0}
+        style={{ background: C.olive, color: C.text }}
+        className="rounded-md py-3 text-sm font-semibold disabled:opacity-50 w-full"
+      >
+        {busy ? "Confirmando..." : faltam === 0 ? "Todos já estão com presença" : `Confirmar presença de todos (${faltam})`}
+      </button>
+      )}
+      {mostrarBotao && bloqueado && motivoBloqueio && (
+        <div style={{ color: C.brass }} className="text-xs">
+          {motivoBloqueio}
+        </div>
+      )}
+      {resultado && (
+        <div style={{ color: C.oliveBright }} className="text-xs leading-relaxed">
+          {resultado}
+        </div>
+      )}
     </div>
   );
 }
