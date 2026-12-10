@@ -5,7 +5,7 @@ import { db, auth, logoutAny, setCpfIndex, getMyRole, getCpfIndexEntry, pedirEma
 import { createStudent, approveStudent, rejectStudent, mergeStudents, NOME_MESTRE, professoresComMestre, nomeProfessor } from "../data";
 import { periodoFixo, avisoPeriodoFixo } from "../grade";
 import { C, PERIODS, GRAUS, tipoFromGrau, fmtDate, todayISO, grauEdicaoLiberada, calcularIdade, ehMenorDeIdade, compressPhoto } from "../theme";
-import { Select, FieldLabel, Modal, TermoAceite, FotoCampo, BlocoResponsavel, validarResponsavel, DocumentosConferencia, faltandoParaAprovar, RecusaModal, JustificativaRetroativa, MarcaRetroativa, Navegacao, MenuCelular, ObservacaoGeral, SelecionarTodos, ConfirmarTodos } from "../ui";
+import { Select, FieldLabel, Modal, TermoAceite, FotoCampo, BlocoResponsavel, validarResponsavel, DocumentosConferencia, faltandoParaAprovar, RecusaModal, JustificativaRetroativa, MarcaRetroativa, Navegacao, MenuCelular, ObservacaoGeral, SelecionarTodos, ConfirmarTodos, listaPresenca, FiltroLista, TagCadastro } from "../ui";
 import { avisoFaltas, contarFaltas } from "../faltas";
 import { CadastroPresencialModal } from "../CadastroPresencial";
 import MinhasPresencas from "../MinhasPresencas";
@@ -777,6 +777,8 @@ function TurmaCard({ me, units, students, classes, attendance }) {
   const [observacao, setObservacao] = useState("");
   const [todos, setTodos] = useState(false);
   const [resultadoTodos, setResultadoTodos] = useState("");
+  const [soUnidade, setSoUnidade] = useState(false);
+  const [busca, setBusca] = useState("");
   // grade fixa (Matraca/Takeda/Iron): período definido pela unidade + dia da semana
   const fixoTurma = periodoFixo(units.find((u) => u.id === unitId)?.name, date);
   useEffect(() => {
@@ -788,15 +790,10 @@ function TurmaCard({ me, units, students, classes, attendance }) {
   const retroativa = !!date && date < todayISO();
   const faltaJustificativa = retroativa && !justificativa.trim();
   const currentClass = classes.find((c) => c.unitId === unitId && c.period === periodo && c.teacherId === me.id && c.date === date);
-  // lista: todos os cadastrados na unidade (qualquer período), mais quem já
-  // tem presença nessa aula
-  const roster = students
-    .filter(
-      (s) =>
-        (s.unitId === unitId && s.status !== "bloqueado") ||
-        (currentClass && attendance.some((a) => a.classId === currentClass.id && a.studentId === s.id))
-    )
-    .sort((a, b) => a.name.localeCompare(b.name, "pt-BR"));
+  // lista: todo mundo (qualquer unidade/período), os da unidade primeiro;
+  // filtros "Somente alunos desta unidade" e busca pelo nome (ver listaPresenca)
+  const presentesIds = new Set(currentClass ? attendance.filter((a) => a.classId === currentClass.id).map((a) => a.studentId) : []);
+  const roster = listaPresenca({ students, unitId, presentesIds, soUnidade, busca });
 
   useEffect(() => {
     setTodos(false);
@@ -954,25 +951,28 @@ function TurmaCard({ me, units, students, classes, attendance }) {
         </div>
       )}
 
-      {ready && roster.length === 0 && (
-        <div style={{ color: C.textFaint }} className="text-xs">
-          Ninguém cadastrado nessa unidade.
-        </div>
-      )}
-
       {ready && retroativa && <JustificativaRetroativa value={justificativa} onChange={setJustificativa} />}
 
-      {ready && roster.length > 0 && (
+      {ready && (
         <>
           <ObservacaoGeral value={observacao} onChange={setObservacao} />
-          <SelecionarTodos
-            marcado={todos}
-            onChange={(v) => {
-              setTodos(v);
-              setResultadoTodos("");
-            }}
-          />
+          <FiltroLista soUnidade={soUnidade} onSoUnidade={setSoUnidade} busca={busca} onBusca={setBusca} />
+          {roster.length > 0 && (
+            <SelecionarTodos
+              marcado={todos}
+              onChange={(v) => {
+                setTodos(v);
+                setResultadoTodos("");
+              }}
+            />
+          )}
         </>
+      )}
+
+      {ready && roster.length === 0 && (
+        <div style={{ color: C.textFaint }} className="text-xs">
+          {busca ? "Ninguém encontrado com esse nome." : "Ninguém cadastrado nessa unidade."}
+        </div>
       )}
 
       {ready && roster.length > 0 && (
@@ -997,11 +997,7 @@ function TurmaCard({ me, units, students, classes, attendance }) {
                       (professor)
                     </span>
                   )}
-                  {p.periodo && p.periodo !== periodo && (
-                    <span style={{ color: C.textFaint }} className="text-xs ml-2">
-                      (cadastro: {p.periodo.toLowerCase()})
-                    </span>
-                  )}
+                  <TagCadastro pessoa={p} unitId={unitId} periodo={periodo} units={units} />
                   <MarcaRetroativa registro={registro} />
                 </div>
                 <button
