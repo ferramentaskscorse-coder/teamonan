@@ -3,7 +3,7 @@ import { collection, onSnapshot, addDoc, updateDoc, deleteDoc, doc, setDoc, getD
 import { Camera, Check, LogOut, Pencil, AlertTriangle, Loader2, Users, Clock, X, Home, CalendarDays, ClipboardList } from "lucide-react";
 import { db, auth, logoutAny, setCpfIndex, getMyRole, getCpfIndexEntry, pedirEmailRecuperacao } from "../firebase";
 import { createStudent, approveStudent, rejectStudent, mergeStudents, NOME_MESTRE, professoresComMestre, nomeProfessor } from "../data";
-import { periodoFixo, avisoPeriodoFixo, presencaAindaTravada, horaBrasilia, fmtHora } from "../grade";
+import { periodoFixo, avisoPeriodoFixo, presencaAindaTravada, horaBrasilia, fmtHora, semAulaNaGrade, resumoGrade } from "../grade";
 import { C, PERIODS, GRAUS, tipoFromGrau, fmtDate, todayISO, grauEdicaoLiberada, calcularIdade, ehMenorDeIdade, compressPhoto } from "../theme";
 import { Select, FieldLabel, Modal, TermoAceite, FotoCampo, BlocoResponsavel, validarResponsavel, DocumentosConferencia, faltandoParaAprovar, RecusaModal, JustificativaRetroativa, MarcaRetroativa, Navegacao, MenuCelular, ObservacaoGeral, SelecionarTodos, ConfirmarTodos, listaPresenca, FiltroLista, TagCadastro } from "../ui";
 import { avisoFaltas, contarFaltas } from "../faltas";
@@ -1085,9 +1085,11 @@ function CheckInCard({ me, units, professores, classes, attendance, podeRetroati
   }, []);
   const unitName = units.find((u) => u.id === unitId)?.name || "";
   const travada = presencaAindaTravada(unitName, date, periodo, todayISO(), agora);
+  // unidade da grade sem aula nesse dia + período: não deixa marcar
+  const semAula = semAulaNaGrade(unitName, date, periodo);
 
   // retroativa: foto opcional, justificativa obrigatória
-  const ready = unitId && teacherId && date && periodo && !travada && (photoDataUrl || retroativa) && (!retroativa || justificativa.trim());
+  const ready = unitId && teacherId && date && periodo && !travada && !semAula && (photoDataUrl || retroativa) && (!retroativa || justificativa.trim());
 
   const currentClass = classes.find((c) => c.unitId === unitId && c.period === periodo && c.teacherId === teacherId && c.date === date);
   // regra: 1 presença por dia + período. Qualquer presença do aluno nessa data e
@@ -1127,7 +1129,7 @@ function CheckInCard({ me, units, professores, classes, attendance, podeRetroati
       setPopup({ dataInvalida: date < hoje ? "passada" : "futura" });
       return;
     }
-    if (presencaAindaTravada(unitName, date, periodo, todayISO(), horaBrasilia())) return;
+    if (semAula || presencaAindaTravada(unitName, date, periodo, todayISO(), horaBrasilia())) return;
 
     setBusy(true);
     try {
@@ -1202,6 +1204,16 @@ function CheckInCard({ me, units, professores, classes, attendance, podeRetroati
       )}
 
       {retroativa && !alreadyMarked && <JustificativaRetroativa value={justificativa} onChange={setJustificativa} />}
+
+      {semAula && !alreadyMarked && (
+        <div style={{ background: C.bgRaised, borderColor: C.brass, color: C.brass }} className="border rounded-md p-3 text-xs leading-relaxed flex items-start gap-2">
+          <AlertTriangle size={14} className="shrink-0 mt-0.5" />
+          <span>
+            <b>Sem aula nesse dia e período</b> em {unitName}. Aulas de {unitName}: {resumoGrade(unitName)}. Confira a unidade, a data e o
+            período.
+          </span>
+        </div>
+      )}
 
       {travada && !alreadyMarked && (
         <div style={{ background: C.bgRaised, borderColor: C.brass, color: C.brass }} className="border rounded-md p-3 text-xs leading-relaxed flex items-start gap-2">
