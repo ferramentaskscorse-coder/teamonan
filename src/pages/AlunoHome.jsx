@@ -788,12 +788,12 @@ function TurmaCard({ me, units, students, classes, attendance }) {
   const retroativa = !!date && date < todayISO();
   const faltaJustificativa = retroativa && !justificativa.trim();
   const currentClass = classes.find((c) => c.unitId === unitId && c.period === periodo && c.teacherId === me.id && c.date === date);
-  // lista: quem está cadastrado na unidade E no período (professor sem período
-  // fixo da unidade também entra), mais quem já tem presença nessa aula
+  // lista: todos os cadastrados na unidade (qualquer período), mais quem já
+  // tem presença nessa aula
   const roster = students
     .filter(
       (s) =>
-        (s.unitId === unitId && s.status !== "bloqueado" && (s.periodo === periodo || (s.tipo === "professor" && !s.periodo))) ||
+        (s.unitId === unitId && s.status !== "bloqueado") ||
         (currentClass && attendance.some((a) => a.classId === currentClass.id && a.studentId === s.id))
     )
     .sort((a, b) => a.name.localeCompare(b.name, "pt-BR"));
@@ -956,7 +956,7 @@ function TurmaCard({ me, units, students, classes, attendance }) {
 
       {ready && roster.length === 0 && (
         <div style={{ color: C.textFaint }} className="text-xs">
-          Ninguém cadastrado nessa unidade e nesse período.
+          Ninguém cadastrado nessa unidade.
         </div>
       )}
 
@@ -995,6 +995,11 @@ function TurmaCard({ me, units, students, classes, attendance }) {
                   {p.tipo === "professor" && (
                     <span style={{ color: C.brass }} className="text-xs ml-2">
                       (professor)
+                    </span>
+                  )}
+                  {p.periodo && p.periodo !== periodo && (
+                    <span style={{ color: C.textFaint }} className="text-xs ml-2">
+                      (cadastro: {p.periodo.toLowerCase()})
                     </span>
                   )}
                   <MarcaRetroativa registro={registro} />

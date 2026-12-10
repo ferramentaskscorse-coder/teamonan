@@ -41,14 +41,12 @@ export default function Presenca({ units, students, classes, attendance }) {
     (c) => c.unitId === selUnit && c.period === selPeriod && c.teacherId === selTeacher && c.date === selDate
   );
 
-  // lista: quem está cadastrado na unidade E no período escolhidos (professor sem
-  // período fixo da unidade também entra), mais quem já tem presença nessa aula
+  // lista: todos os cadastrados na unidade escolhida (qualquer período),
+  // mais quem já tem presença nessa aula
   const roster = students
     .filter(
       (s) =>
-        (s.unitId === selUnit &&
-          s.status !== "bloqueado" &&
-          (s.periodo === selPeriod || (s.tipo === "professor" && !s.periodo))) ||
+        (s.unitId === selUnit && s.status !== "bloqueado") ||
         (currentClass && attendance.some((a) => a.classId === currentClass.id && a.studentId === s.id))
     )
     .sort((a, b) => a.name.localeCompare(b.name, "pt-BR"));
@@ -221,7 +219,7 @@ export default function Presenca({ units, students, classes, attendance }) {
 
       {professores.length > 0 && !ready && <EmptyState text="Selecione unidade, professor, data e período para abrir a lista." />}
 
-      {ready && roster.length === 0 && <EmptyState text="Ninguém cadastrado nessa unidade e nesse período." />}
+      {ready && roster.length === 0 && <EmptyState text="Ninguém cadastrado nessa unidade." />}
 
       {ready && retroativa && (
         <div className="mb-3">
@@ -270,6 +268,11 @@ export default function Presenca({ units, students, classes, attendance }) {
                       {p.tipo === "professor" && (
                         <span style={{ color: C.brass }} className="text-xs ml-2">
                           (professor)
+                        </span>
+                      )}
+                      {p.periodo && p.periodo !== selPeriod && (
+                        <span style={{ color: C.textFaint }} className="text-xs ml-2">
+                          (cadastro: {p.periodo.toLowerCase()})
                         </span>
                       )}
                       <MarcaRetroativa registro={registro} />
