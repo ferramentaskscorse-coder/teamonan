@@ -119,6 +119,9 @@ disso: fechar o app/aba e abrir de novo (ou limpar dados do site no Chrome).
   (admin/professor) continua lançando retroativo, mas com data anterior a hoje aparece o campo
   obrigatório "Justificativa" (`JustificativaRetroativa` em `src/ui.jsx`); a presença grava
   `retroativo`, `justificativa`, `lancadoPorTipo/Nome/Uid` e a lista mostra a justificativa.
+  Professor com acesso de equipe também lança a PRÓPRIA presença retroativa em "Minha presença"
+  (`CheckInCard podeRetroativo`): data anterior abre a justificativa obrigatória, foto vira opcional, grava
+  `retroativo`/`justificativa`/`lancadoPor*` sem `selfCheckIn` (regras: staff já pode). Data futura continua bloqueada.
 - 1 presença por pessoa (aluno ou professor) por dia + período, em qualquer professor/unidade (desde
   08/12/2026; antes era 1 por dia). Manhã e noite no mesmo dia pode. Aluno vê "Presença já confirmada"
   (com período, professor e unidade) em vez do botão; equipe vê pop-up ao tentar marcar outra aula no
