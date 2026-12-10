@@ -5,7 +5,7 @@ import { onAuthStateChanged } from "firebase/auth";
 import { db, auth, getMyRole, logoutAny } from "./firebase";
 import { mergeStudents } from "./data";
 import { C } from "./theme";
-import { NavTab } from "./ui";
+import { Navegacao, MenuCelular } from "./ui";
 import logo from "./assets/logo.jpg";
 import Login from "./pages/Login";
 import Presenca from "./pages/Presenca";
@@ -67,6 +67,12 @@ export default function AdminApp({ onBack }) {
     onBack();
   }
 
+  const itensMenu = [
+    { key: "presenca", label: "Presença", icon: CalendarCheck },
+    { key: "dashboard", label: "Painel", icon: BarChart3 },
+    { key: "cadastros", label: "Cadastros", icon: ClipboardList, badge: students.filter((s) => s.status === "pendente").length },
+  ];
+
   if (!booted) {
     return (
       <div style={{ background: C.bg, color: C.textDim }} className="w-full min-h-screen flex items-center justify-center gap-2 text-sm">
@@ -89,7 +95,16 @@ export default function AdminApp({ onBack }) {
             Team Onan
           </div>
         </div>
-        <div className="flex items-center gap-3">
+        <MenuCelular
+          itens={itensMenu}
+          ativo={page}
+          onChange={setPage}
+          acoes={[
+            { label: "Atualizar", icon: RefreshCw, onClick: () => window.location.reload() },
+            { label: "Sair", icon: LogOut, onClick: handleLogout },
+          ]}
+        />
+        <div className="hidden sm:flex items-center gap-3">
           <button onClick={() => window.location.reload()} title="Atualizar" style={{ color: C.textDim }} className="flex items-center gap-1.5 text-xs hover:opacity-80">
             <RefreshCw size={14} />
             Atualizar
@@ -101,17 +116,7 @@ export default function AdminApp({ onBack }) {
         </div>
       </div>
 
-      <div style={{ borderColor: C.line }} className="border-b flex px-2 sm:px-6">
-        <NavTab active={page === "presenca"} onClick={() => setPage("presenca")} icon={CalendarCheck}>
-          Presença
-        </NavTab>
-        <NavTab active={page === "dashboard"} onClick={() => setPage("dashboard")} icon={BarChart3}>
-          Painel
-        </NavTab>
-        <NavTab active={page === "cadastros"} onClick={() => setPage("cadastros")} icon={ClipboardList}>
-          Cadastros
-        </NavTab>
-      </div>
+      <Navegacao itens={itensMenu} ativo={page} onChange={setPage} />
 
       <div className="flex-1 p-4 sm:p-6">
         {page === "presenca" && <Presenca units={units} students={students} classes={classes} attendance={attendance} />}
