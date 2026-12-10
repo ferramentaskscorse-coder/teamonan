@@ -5,7 +5,7 @@ import { db, auth } from "../firebase";
 import { professoresComMestre, nomeProfessor } from "../data";
 import { C, PERIODS, fmtDate, todayISO } from "../theme";
 import { periodoFixo, avisoPeriodoFixo } from "../grade";
-import { Select, FieldLabel, EmptyState, Modal, JustificativaRetroativa, MarcaRetroativa, ObservacaoGeral, SelecionarTodos, ConfirmarTodos } from "../ui";
+import { Select, FieldLabel, EmptyState, Modal, JustificativaRetroativa, MarcaRetroativa, ObservacaoGeral, SelecionarTodos, ConfirmarTodos, listaPresenca, FiltroLista, TagCadastro } from "../ui";
 
 export default function Presenca({ units, students, classes, attendance }) {
   const [selUnit, setSelUnit] = useState("");
@@ -18,6 +18,8 @@ export default function Presenca({ units, students, classes, attendance }) {
   const [observacao, setObservacao] = useState("");
   const [todos, setTodos] = useState(false);
   const [resultadoTodos, setResultadoTodos] = useState("");
+  const [soUnidade, setSoUnidade] = useState(false);
+  const [busca, setBusca] = useState("");
 
   // grade fixa (Matraca/Takeda): período definido pela unidade + dia da semana
   const fixo = periodoFixo(units.find((u) => u.id === selUnit)?.name, selDate);
@@ -41,17 +43,10 @@ export default function Presenca({ units, students, classes, attendance }) {
     (c) => c.unitId === selUnit && c.period === selPeriod && c.teacherId === selTeacher && c.date === selDate
   );
 
-  // lista: quem está cadastrado na unidade E no período escolhidos (professor sem
-  // período fixo da unidade também entra), mais quem já tem presença nessa aula
-  const roster = students
-    .filter(
-      (s) =>
-        (s.unitId === selUnit &&
-          s.status !== "bloqueado" &&
-          (s.periodo === selPeriod || (s.tipo === "professor" && !s.periodo))) ||
-        (currentClass && attendance.some((a) => a.classId === currentClass.id && a.studentId === s.id))
-    )
-    .sort((a, b) => a.name.localeCompare(b.name, "pt-BR"));
+  // lista: todo mundo (qualquer unidade/período), os da unidade primeiro;
+  // filtros "Somente alunos desta unidade" e busca pelo nome (ver listaPresenca)
+  const presentesIds = new Set(currentClass ? attendance.filter((a) => a.classId === currentClass.id).map((a) => a.studentId) : []);
+  const roster = listaPresenca({ students, unitId: selUnit, presentesIds, soUnidade, busca });
 
   function registroDe(personId) {
     if (!currentClass) return null;
@@ -221,26 +216,29 @@ export default function Presenca({ units, students, classes, attendance }) {
 
       {professores.length > 0 && !ready && <EmptyState text="Selecione unidade, professor, data e período para abrir a lista." />}
 
-      {ready && roster.length === 0 && <EmptyState text="Ninguém cadastrado nessa unidade e nesse período." />}
-
       {ready && retroativa && (
         <div className="mb-3">
           <JustificativaRetroativa value={justificativa} onChange={setJustificativa} />
         </div>
       )}
 
-      {ready && roster.length > 0 && (
+      {ready && (
         <div style={{ background: C.bgPanel, borderColor: C.line }} className="border rounded-md p-4 mb-3 flex flex-col gap-3">
           <ObservacaoGeral value={observacao} onChange={setObservacao} />
-          <SelecionarTodos
-            marcado={todos}
-            onChange={(v) => {
-              setTodos(v);
-              setResultadoTodos("");
-            }}
-          />
+          <FiltroLista soUnidade={soUnidade} onSoUnidade={setSoUnidade} busca={busca} onBusca={setBusca} />
+          {roster.length > 0 && (
+            <SelecionarTodos
+              marcado={todos}
+              onChange={(v) => {
+                setTodos(v);
+                setResultadoTodos("");
+              }}
+            />
+          )}
         </div>
       )}
+
+      {ready && roster.length === 0 && <EmptyState text={busca ? "Ninguém encontrado com esse nome." : "Ninguém cadastrado nessa unidade."} />}
 
       {ready && roster.length > 0 && (
         <div style={{ background: C.bgPanel, borderColor: C.line }} className="border rounded-md overflow-hidden">
@@ -272,6 +270,7 @@ export default function Presenca({ units, students, classes, attendance }) {
                           (professor)
                         </span>
                       )}
+                      <TagCadastro pessoa={p} unitId={selUnit} periodo={selPeriod} units={units} />
                       <MarcaRetroativa registro={registro} />
                     </td>
                     <td className="px-4 py-2.5">

@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Camera, Loader2, X, FileText, Menu } from "lucide-react";
+import { Camera, Loader2, X, FileText, Menu, Search } from "lucide-react";
 import { C, TERMO_TEXTO, compressPhoto, calcularIdade, ehMenorDeIdade, FUSO } from "./theme";
 
 export function NavTab({ active, onClick, icon: Icon, children }) {
@@ -662,6 +662,74 @@ export function ObservacaoGeral({ value, onChange }) {
 
 // Caixinha "Selecionar todos" (fica acima da lista) e o botão "Confirmar presença
 // de todos" (fica embaixo da lista, só aparece com a caixinha marcada).
+// ---------- lista das telas de presença da equipe ----------
+// Todos podem treinar em qualquer unidade/período: a lista mostra todo mundo
+// (menos bloqueados), com quem é da unidade escolhida primeiro. "Somente alunos
+// desta unidade" restringe à unidade (qualquer período); a busca filtra pelo nome.
+// Quem já tem presença na aula aparece sempre (menos se a busca não bater).
+const semAcento = (t) => (t || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+
+export function listaPresenca({ students, unitId, presentesIds, soUnidade, busca }) {
+  const termo = semAcento(busca).trim();
+  return students
+    .filter((s) => {
+      const presente = presentesIds.has(s.id);
+      if (!presente && s.status === "bloqueado") return false;
+      if (!presente && soUnidade && s.unitId !== unitId) return false;
+      if (termo && !semAcento(s.name).includes(termo)) return false;
+      return true;
+    })
+    .sort((a, b) => {
+      const da = a.unitId === unitId ? 0 : 1;
+      const dbb = b.unitId === unitId ? 0 : 1;
+      return da - dbb || (a.name || "").localeCompare(b.name || "", "pt-BR");
+    });
+}
+
+export function FiltroLista({ soUnidade, onSoUnidade, busca, onBusca }) {
+  return (
+    <>
+      <label className="flex items-center gap-2 text-sm cursor-pointer select-none" style={{ color: C.text }}>
+        <input type="checkbox" checked={soUnidade} onChange={(e) => onSoUnidade(e.target.checked)} className="w-4 h-4" style={{ accentColor: C.olive }} />
+        Somente alunos desta unidade
+      </label>
+      <div style={{ borderColor: C.line, background: C.bg }} className="flex items-center gap-2 border rounded-md px-3 py-2">
+        <Search size={15} color={C.textFaint} />
+        <input
+          value={busca}
+          onChange={(e) => onBusca(e.target.value)}
+          placeholder="Buscar pelo nome"
+          style={{ color: C.text, background: "transparent" }}
+          className="flex-1 text-sm outline-none min-w-0"
+        />
+        {busca && (
+          <button onClick={() => onBusca("")} aria-label="Limpar busca">
+            <X size={15} color={C.textFaint} />
+          </button>
+        )}
+      </div>
+    </>
+  );
+}
+
+// etiqueta ao lado do nome: outra unidade → "(Unidade · período)"; mesma unidade
+// e outro período → "(cadastro: noite)"
+export function TagCadastro({ pessoa, unitId, periodo, units }) {
+  let texto = "";
+  if (pessoa.unitId !== unitId) {
+    const nome = units.find((u) => u.id === pessoa.unitId)?.name || "sem unidade";
+    texto = pessoa.periodo ? `${nome} · ${pessoa.periodo.toLowerCase()}` : nome;
+  } else if (pessoa.periodo && pessoa.periodo !== periodo) {
+    texto = `cadastro: ${pessoa.periodo.toLowerCase()}`;
+  }
+  if (!texto) return null;
+  return (
+    <span style={{ color: C.textFaint }} className="text-xs ml-2">
+      ({texto})
+    </span>
+  );
+}
+
 export function SelecionarTodos({ marcado, onChange }) {
   return (
     <label className="flex items-center gap-2 text-sm cursor-pointer select-none" style={{ color: C.text }}>

@@ -5,7 +5,7 @@ import { db, auth, logoutAny, setCpfIndex, getMyRole, getCpfIndexEntry, pedirEma
 import { createStudent, approveStudent, rejectStudent, mergeStudents, NOME_MESTRE, professoresComMestre, nomeProfessor } from "../data";
 import { periodoFixo, avisoPeriodoFixo } from "../grade";
 import { C, PERIODS, GRAUS, tipoFromGrau, fmtDate, todayISO, grauEdicaoLiberada, calcularIdade, ehMenorDeIdade, compressPhoto } from "../theme";
-import { Select, FieldLabel, Modal, TermoAceite, FotoCampo, BlocoResponsavel, validarResponsavel, DocumentosConferencia, faltandoParaAprovar, RecusaModal, JustificativaRetroativa, MarcaRetroativa, Navegacao, MenuCelular, ObservacaoGeral, SelecionarTodos, ConfirmarTodos } from "../ui";
+import { Select, FieldLabel, Modal, TermoAceite, FotoCampo, BlocoResponsavel, validarResponsavel, DocumentosConferencia, faltandoParaAprovar, RecusaModal, JustificativaRetroativa, MarcaRetroativa, Navegacao, MenuCelular, ObservacaoGeral, SelecionarTodos, ConfirmarTodos, listaPresenca, FiltroLista, TagCadastro } from "../ui";
 import { avisoFaltas, contarFaltas } from "../faltas";
 import { CadastroPresencialModal } from "../CadastroPresencial";
 import MinhasPresencas from "../MinhasPresencas";
@@ -183,7 +183,7 @@ export default function AlunoHome({ onBack }) {
         ) : professorEquipe ? (
           // professor: a primeira tela é marcar a própria presença (quando ele treina)
           <>
-            <CheckInCard me={me} units={units} professores={professores} classes={classes} attendance={attendance} />
+            <CheckInCard me={me} units={units} professores={professores} classes={classes} attendance={attendance} podeRetroativo />
             <ProfileCard me={me} units={units} />
             <EmailRecuperacaoCard me={me} />
           </>
@@ -777,6 +777,8 @@ function TurmaCard({ me, units, students, classes, attendance }) {
   const [observacao, setObservacao] = useState("");
   const [todos, setTodos] = useState(false);
   const [resultadoTodos, setResultadoTodos] = useState("");
+  const [soUnidade, setSoUnidade] = useState(false);
+  const [busca, setBusca] = useState("");
   // grade fixa (Matraca/Takeda/Iron): período definido pela unidade + dia da semana
   const fixoTurma = periodoFixo(units.find((u) => u.id === unitId)?.name, date);
   useEffect(() => {
@@ -788,15 +790,10 @@ function TurmaCard({ me, units, students, classes, attendance }) {
   const retroativa = !!date && date < todayISO();
   const faltaJustificativa = retroativa && !justificativa.trim();
   const currentClass = classes.find((c) => c.unitId === unitId && c.period === periodo && c.teacherId === me.id && c.date === date);
-  // lista: quem está cadastrado na unidade E no período (professor sem período
-  // fixo da unidade também entra), mais quem já tem presença nessa aula
-  const roster = students
-    .filter(
-      (s) =>
-        (s.unitId === unitId && s.status !== "bloqueado" && (s.periodo === periodo || (s.tipo === "professor" && !s.periodo))) ||
-        (currentClass && attendance.some((a) => a.classId === currentClass.id && a.studentId === s.id))
-    )
-    .sort((a, b) => a.name.localeCompare(b.name, "pt-BR"));
+  // lista: todo mundo (qualquer unidade/período), os da unidade primeiro;
+  // filtros "Somente alunos desta unidade" e busca pelo nome (ver listaPresenca)
+  const presentesIds = new Set(currentClass ? attendance.filter((a) => a.classId === currentClass.id).map((a) => a.studentId) : []);
+  const roster = listaPresenca({ students, unitId, presentesIds, soUnidade, busca });
 
   useEffect(() => {
     setTodos(false);
@@ -954,25 +951,28 @@ function TurmaCard({ me, units, students, classes, attendance }) {
         </div>
       )}
 
-      {ready && roster.length === 0 && (
-        <div style={{ color: C.textFaint }} className="text-xs">
-          Ninguém cadastrado nessa unidade e nesse período.
-        </div>
-      )}
-
       {ready && retroativa && <JustificativaRetroativa value={justificativa} onChange={setJustificativa} />}
 
-      {ready && roster.length > 0 && (
+      {ready && (
         <>
           <ObservacaoGeral value={observacao} onChange={setObservacao} />
-          <SelecionarTodos
-            marcado={todos}
-            onChange={(v) => {
-              setTodos(v);
-              setResultadoTodos("");
-            }}
-          />
+          <FiltroLista soUnidade={soUnidade} onSoUnidade={setSoUnidade} busca={busca} onBusca={setBusca} />
+          {roster.length > 0 && (
+            <SelecionarTodos
+              marcado={todos}
+              onChange={(v) => {
+                setTodos(v);
+                setResultadoTodos("");
+              }}
+            />
+          )}
         </>
+      )}
+
+      {ready && roster.length === 0 && (
+        <div style={{ color: C.textFaint }} className="text-xs">
+          {busca ? "Ninguém encontrado com esse nome." : "Ninguém cadastrado nessa unidade."}
+        </div>
       )}
 
       {ready && roster.length > 0 && (
@@ -997,6 +997,7 @@ function TurmaCard({ me, units, students, classes, attendance }) {
                       (professor)
                     </span>
                   )}
+                  <TagCadastro pessoa={p} unitId={unitId} periodo={periodo} units={units} />
                   <MarcaRetroativa registro={registro} />
                 </div>
                 <button
@@ -1054,7 +1055,9 @@ function TurmaCard({ me, units, students, classes, attendance }) {
   );
 }
 
-function CheckInCard({ me, units, professores, classes, attendance }) {
+// podeRetroativo: professor com acesso de equipe pode lançar a própria presença
+// de um dia anterior, com justificativa (igual à tela da equipe); aluno não.
+function CheckInCard({ me, units, professores, classes, attendance, podeRetroativo = false }) {
   const [unitId, setUnitId] = useState(me.unitId || "");
   const [teacherId, setTeacherId] = useState("");
   const [date, setDate] = useState(todayISO());
@@ -1064,6 +1067,7 @@ function CheckInCard({ me, units, professores, classes, attendance }) {
   const [busy, setBusy] = useState(false);
   const [popup, setPopup] = useState(null);
   const [done, setDone] = useState(false);
+  const [justificativa, setJustificativa] = useState("");
 
   // grade fixa (Matraca/Takeda): período definido pela unidade + dia da semana
   const fixoCheckIn = periodoFixo(units.find((u) => u.id === unitId)?.name, date);
@@ -1071,7 +1075,9 @@ function CheckInCard({ me, units, professores, classes, attendance }) {
     if (fixoCheckIn) setPeriodo(fixoCheckIn);
   }, [fixoCheckIn]);
 
-  const ready = unitId && teacherId && date && periodo && photoDataUrl;
+  const retroativa = podeRetroativo && !!date && date < todayISO();
+  // retroativa: foto opcional, justificativa obrigatória
+  const ready = unitId && teacherId && date && periodo && (photoDataUrl || retroativa) && (!retroativa || justificativa.trim());
 
   const currentClass = classes.find((c) => c.unitId === unitId && c.period === periodo && c.teacherId === teacherId && c.date === date);
   // regra: 1 presença por dia + período. Qualquer presença do aluno nessa data e
@@ -1107,7 +1113,7 @@ function CheckInCard({ me, units, professores, classes, attendance }) {
 
     // O aluno só marca presença no dia da aula. Presença de outro dia, só com
     // o mestre ou o professor (eles lançam pela tela da equipe).
-    if (date !== hoje) {
+    if (date !== hoje && !retroativa) {
       setPopup({ dataInvalida: date < hoje ? "passada" : "futura" });
       return;
     }
@@ -1123,10 +1129,13 @@ function CheckInCard({ me, units, professores, classes, attendance }) {
         classId,
         studentId: me.id,
         studentUid: me.uid || auth.currentUser.uid,
-        photoUrl: photoDataUrl,
-        selfCheckIn: true,
+        ...(photoDataUrl ? { photoUrl: photoDataUrl } : {}),
         confirmedAt: serverTimestamp(),
+        ...(retroativa
+          ? { retroativo: true, justificativa: justificativa.trim(), lancadoPorTipo: "professor", lancadoPorNome: me.name || "", lancadoPorUid: auth.currentUser?.uid || null }
+          : { selfCheckIn: true }),
       });
+      setJustificativa("");
       setDone(true);
       setPhotoDataUrl(null);
     } catch (err) {
@@ -1181,7 +1190,9 @@ function CheckInCard({ me, units, professores, classes, attendance }) {
         </div>
       )}
 
-      {date && date !== hoje && !alreadyMarked && (
+      {retroativa && !alreadyMarked && <JustificativaRetroativa value={justificativa} onChange={setJustificativa} />}
+
+      {date && date !== hoje && !retroativa && !alreadyMarked && (
         <div style={{ background: C.bgRaised, borderColor: C.brass, color: C.brass }} className="border rounded-md p-3 text-xs leading-relaxed flex items-start gap-2">
           <AlertTriangle size={14} className="shrink-0 mt-0.5" />
           <span>
@@ -1217,7 +1228,7 @@ function CheckInCard({ me, units, professores, classes, attendance }) {
             className="border rounded-md px-3 py-3 text-sm flex items-center justify-center gap-2 cursor-pointer"
           >
             {compressing ? <Loader2 size={16} className="animate-spin" /> : <Camera size={16} />}
-            {compressing ? "Preparando foto..." : photoDataUrl ? "Trocar foto" : "Tirar ou escolher uma foto"}
+            {compressing ? "Preparando foto..." : photoDataUrl ? "Trocar foto" : retroativa ? "Foto (opcional na presença retroativa)" : "Tirar ou escolher uma foto"}
             <input type="file" accept="image/*" onChange={handlePhoto} className="hidden" disabled={compressing} />
           </label>
 
