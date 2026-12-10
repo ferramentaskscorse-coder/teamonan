@@ -1,6 +1,6 @@
 import { useState, useEffect } from "react";
 import { collection, onSnapshot, addDoc, updateDoc, deleteDoc, doc, setDoc, getDoc, query, where, serverTimestamp, writeBatch } from "firebase/firestore";
-import { Camera, Check, LogOut, Pencil, AlertTriangle, Loader2, Users, Clock, X, Home, CalendarDays } from "lucide-react";
+import { Camera, Check, LogOut, Pencil, AlertTriangle, Loader2, Users, Clock, X, Home, CalendarDays, ClipboardList } from "lucide-react";
 import { db, auth, logoutAny, setCpfIndex, getMyRole, getCpfIndexEntry, pedirEmailRecuperacao } from "../firebase";
 import { createStudent, approveStudent, rejectStudent, mergeStudents, NOME_MESTRE, professoresComMestre, nomeProfessor } from "../data";
 import { periodoFixo, avisoPeriodoFixo } from "../grade";
@@ -73,6 +73,9 @@ export default function AlunoHome({ onBack }) {
   // enquanto estiver a partir de 25% do limite.
   const [avisoFechado, setAvisoFechado] = useState(false);
   const [aba, setAba] = useState("inicio");
+  // professor com acesso liberado ganha as abas "Presença da turma" e "Cadastros"
+  const professorEquipe = me?.tipo === "professor" && isStaffUser;
+  const pendentesCount = isStaffUser ? students.filter((s) => s.status === "pendente").length : 0;
   const avisoFaltasAtual =
     me && me.status === "aprovado" && me.tipo !== "professor" && role !== undefined
       ? avisoFaltas(me.grau, contarFaltas(me, classes, attendance, todayISO()))
@@ -136,51 +139,74 @@ export default function AlunoHome({ onBack }) {
       </div>
 
       {me.status !== "pendente" && (
-        <div style={{ borderColor: C.line }} className="border-b flex px-2 sm:px-6">
+        <div style={{ borderColor: C.line }} className="border-b flex px-2 sm:px-6 overflow-x-auto whitespace-nowrap">
           <NavTab active={aba === "inicio"} onClick={() => setAba("inicio")} icon={Home}>
-            Início
+            {professorEquipe ? "Minha presença" : "Início"}
           </NavTab>
+          {professorEquipe && (
+            <NavTab active={aba === "turma"} onClick={() => setAba("turma")} icon={Users}>
+              Turma
+            </NavTab>
+          )}
+          {professorEquipe && (
+            <NavTab active={aba === "cadastros"} onClick={() => setAba("cadastros")} icon={ClipboardList}>
+              Cadastros{pendentesCount > 0 ? ` (${pendentesCount})` : ""}
+            </NavTab>
+          )}
           <NavTab active={aba === "presencas"} onClick={() => setAba("presencas")} icon={CalendarDays}>
             Minhas presenças
           </NavTab>
         </div>
       )}
 
-      {aba === "presencas" && me.status !== "pendente" ? (
-        <div className="flex-1 p-4 sm:p-6 flex flex-col gap-6 max-w-xl mx-auto w-full">
-          <MinhasPresencas me={me} units={units} students={students} classes={classes} attendance={attendance} />
-        </div>
-      ) : (
       <div className="flex-1 p-4 sm:p-6 flex flex-col gap-6 max-w-xl mx-auto w-full">
-        <ProfileCard me={me} units={units} />
-        <EmailRecuperacaoCard me={me} />
-
         {me.status === "pendente" ? (
-          <div style={{ background: C.bgPanel, borderColor: C.brass, color: C.brass }} className="border rounded-md p-4 text-sm flex items-center gap-2">
-            <Clock size={16} className="shrink-0" />
-            Seu cadastro está aguardando aprovação de um professor ou da equipe. Assim que for aprovado, você já pode
-            marcar presença.
-          </div>
+          <>
+            <ProfileCard me={me} units={units} />
+            <EmailRecuperacaoCard me={me} />
+            <div style={{ background: C.bgPanel, borderColor: C.brass, color: C.brass }} className="border rounded-md p-4 text-sm flex items-center gap-2">
+              <Clock size={16} className="shrink-0" />
+              Seu cadastro está aguardando aprovação de um professor ou da equipe. Assim que for aprovado, você já pode
+              marcar presença.
+            </div>
+          </>
+        ) : aba === "presencas" ? (
+          <MinhasPresencas me={me} units={units} students={students} classes={classes} attendance={attendance} />
+        ) : aba === "turma" && professorEquipe ? (
+          // professor: marcar presença de uma ou mais pessoas da turma
+          <TurmaCard me={me} units={units} students={students} classes={classes} attendance={attendance} />
+        ) : aba === "cadastros" && professorEquipe ? (
+          // professor: aprovações pendentes e cadastro presencial
+          <>
+            <AprovacoesCard students={studentsCompletos} units={units} me={me} />
+            {pendentesCount === 0 && (
+              <div style={{ background: C.bgPanel, borderColor: C.line, color: C.textFaint }} className="border rounded-md p-4 text-sm">
+                Nenhum cadastro esperando aprovação.
+              </div>
+            )}
+            <CadastrarAlunoCard units={units} />
+          </>
+        ) : professorEquipe ? (
+          // professor: a primeira tela é marcar a própria presença (quando ele treina)
+          <>
+            <CheckInCard me={me} units={units} professores={professores} classes={classes} attendance={attendance} />
+            <ProfileCard me={me} units={units} />
+            <EmailRecuperacaoCard me={me} />
+          </>
         ) : (
           <>
-            {me.tipo === "professor" && !isStaffUser && (
+            <ProfileCard me={me} units={units} />
+            <EmailRecuperacaoCard me={me} />
+            {me.tipo === "professor" && (
               <div style={{ background: C.bgPanel, borderColor: C.brass, color: C.brass }} className="border rounded-md p-4 text-sm flex items-center gap-2">
                 <Clock size={16} className="shrink-0" />
                 O acesso de professor ainda não foi liberado. Fale com a administração.
               </div>
             )}
-            {me.tipo === "professor" && isStaffUser && (
-              <>
-                <AprovacoesCard students={studentsCompletos} units={units} me={me} />
-                <CadastrarAlunoCard units={units} />
-                <TurmaCard me={me} units={units} students={students} classes={classes} attendance={attendance} />
-              </>
-            )}
             <CheckInCard me={me} units={units} professores={professores} classes={classes} attendance={attendance} />
           </>
         )}
       </div>
-      )}
 
       {avisoFaltasAtual && !avisoFechado && (
         <Modal onClose={() => setAvisoFechado(true)}>

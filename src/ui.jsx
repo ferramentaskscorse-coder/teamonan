@@ -10,9 +10,9 @@ export function NavTab({ active, onClick, icon: Icon, children }) {
         color: active ? C.text : C.textFaint,
         borderColor: active ? C.red : "transparent",
       }}
-      className="flex items-center gap-1.5 text-xs sm:text-sm px-3 sm:px-4 py-3 border-b-2 -mb-px font-medium"
+      className="flex items-center gap-1.5 text-xs sm:text-sm px-2.5 sm:px-4 py-3 border-b-2 -mb-px font-medium shrink-0 whitespace-nowrap"
     >
-      <Icon size={15} />
+      <Icon size={15} className="hidden sm:block" />
       {children}
     </button>
   );
