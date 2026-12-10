@@ -129,8 +129,12 @@ disso: fechar o app/aba e abrir de novo (ou limpar dados do site no Chrome).
   Manutenção tem "Presenças duplicadas no mesmo dia e período" (desde 06/12/2026): verifica, mostra a
   lista e, ao confirmar, mantém a primeira presença (confirmedAt mais antigo), apaga as outras e as aulas
   que ficarem vazias (aula vazia contaria como dia de aula nas faltas).
-- Grade fixa (`src/grade.js`, pelo nome da unidade): Matraca seg/qua = Noite, ter/qui = Manhã; Academia
-  Takeda seg/qua = Manhã, ter/qui = Noite; Academia Iron ter/qui = Noite. Nas telas de presença o período vem preenchido nesses dias, mas
+- Grade fixa (`src/grade.js`, pelo nome da unidade, sem acento/espaço; horários de 10/12/2026): CT F4 (chave
+  "f4") seg/qua/sex Noite 20h–21h; Academia Takeda seg/qua Manhã 7h30–8h30, ter/qui Noite 19h30–20h30;
+  Matraca ter/qui Manhã 8h–9h, seg/qua Noite 19h–20h; Academia Iron ter/qui Noite 20h–21h.
+  "Marcar minha presença" (aluno e professor, data de hoje): se unidade+dia+período estão na grade, só libera
+  a partir do horário de TÉRMINO da aula (Brasília, `presencaAindaTravada`/`horaBrasilia`) até o fim do dia;
+  fora da grade não trava. Só na tela (regras não checam hora). Telas da equipe não têm essa trava. Nas telas de presença o período vem preenchido nesses dias, mas
   NÃO fica travado (a pessoa pode treinar em qualquer unidade e período); no "Marcar minha presença" o
   Período fica logo abaixo da Unidade. Manutenção → "Aulas fora da grade" corrige aulas antigas
   (junta com a aula certa do mesmo professor quando existir). Faltas seguem unidade+período do cadastro
