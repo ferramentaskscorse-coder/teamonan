@@ -134,7 +134,10 @@ disso: fechar o app/aba e abrir de novo (ou limpar dados do site no Chrome).
   Matraca ter/qui Manhã 8h–9h, seg/qua Noite 19h–20h; Academia Iron ter/qui Noite 20h–21h.
   "Marcar minha presença" (aluno e professor, data de hoje): se unidade+dia+período estão na grade, só libera
   a partir do horário de TÉRMINO da aula (Brasília, `presencaAindaTravada`/`horaBrasilia`) até o fim do dia;
-  fora da grade não trava. Só na tela (regras não checam hora). Telas da equipe não têm essa trava. Nas telas de presença o período vem preenchido nesses dias, mas
+  unidade da grade em dia/período sem aula (ex.: Matraca manhã na quarta, sábado,
+  Tarde) fica bloqueada com "Sem aula nesse dia e período" + horários da unidade (`semAulaNaGrade`,
+  `resumoGrade`; vale também para a retroativa do professor); unidade fora da grade (nome sem chave) não trava.
+  CTF4 está cadastrada assim no sistema. Só na tela (regras não checam hora). Telas da equipe não têm essa trava. Nas telas de presença o período vem preenchido nesses dias, mas
   NÃO fica travado (a pessoa pode treinar em qualquer unidade e período); no "Marcar minha presença" o
   Período fica logo abaixo da Unidade. Manutenção → "Aulas fora da grade" corrige aulas antigas
   (junta com a aula certa do mesmo professor quando existir). Faltas seguem unidade+período do cadastro

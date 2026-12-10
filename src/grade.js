@@ -6,7 +6,8 @@
 // Nesses dias o período já vem preenchido, mas pode ser trocado (a pessoa pode
 // treinar em qualquer unidade e período). No "Marcar minha presença" de hoje, a
 // presença só é liberada a partir do horário de TÉRMINO da aula (horário de
-// Brasília) e vale até o fim do dia. Unidade/dia/período fora da grade: sem trava.
+// Brasília) e vale até o fim do dia. Unidade da grade em dia/período sem aula:
+// bloqueado ("sem aula nesse dia e período"). Unidade que não está na grade: sem trava.
 // A unidade é reconhecida pelo nome (sem acento, espaço ou diferença de maiúsculas).
 
 function semAcento(str) {
@@ -28,13 +29,42 @@ const GRADE = [
   { chave: "iron", dias: { 2: N("20:00", "21:00"), 4: N("20:00", "21:00") } },
 ];
 
+function regraDaUnidade(unitName) {
+  const nome = semAcento(unitName).replace(/[^a-z0-9]/g, "");
+  if (!nome) return null;
+  return GRADE.find((g) => nome.includes(g.chave)) || null;
+}
+
 function aulaDaGrade(unitName, dateISO) {
   const dia = diaDaSemana(dateISO);
   if (dia === null) return null;
-  const nome = semAcento(unitName).replace(/[^a-z0-9]/g, "");
-  if (!nome) return null;
-  const regra = GRADE.find((g) => nome.includes(g.chave));
-  return regra?.dias[dia] || null;
+  return regraDaUnidade(unitName)?.dias[dia] || null;
+}
+
+// Unidade está na grade, mas não tem aula nesse dia + período?
+export function semAulaNaGrade(unitName, dateISO, periodo) {
+  if (!dateISO || !periodo || !regraDaUnidade(unitName)) return false;
+  return !horarioAula(unitName, dateISO, periodo);
+}
+
+// "terça e quinta, manhã, 8h às 9h; segunda e quarta, noite, 19h às 20h"
+export function resumoGrade(unitName) {
+  const regra = regraDaUnidade(unitName);
+  if (!regra) return "";
+  const grupos = [];
+  for (const [dia, a] of Object.entries(regra.dias)) {
+    const g = grupos.find((x) => x.periodo === a.periodo && x.inicio === a.inicio && x.fim === a.fim);
+    if (g) g.dias.push(Number(dia));
+    else grupos.push({ ...a, dias: [Number(dia)] });
+  }
+  const nomeDia = (d) => DIAS[d].replace("-feira", "");
+  return grupos
+    .map((g) => {
+      const ds = g.dias.sort().map(nomeDia);
+      const lista = ds.length > 1 ? ds.slice(0, -1).join(", ") + " e " + ds[ds.length - 1] : ds[0];
+      return `${lista}, ${g.periodo.toLowerCase()}, ${fmtHora(g.inicio)} às ${fmtHora(g.fim)}`;
+    })
+    .join("; ");
 }
 
 // "08:00" → "8h"; "07:30" → "7h30"
