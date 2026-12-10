@@ -87,9 +87,12 @@ disso: fechar o app/aba e abrir de novo (ou limpar dados do site no Chrome).
   Presente/Falta; histórico com "Ver fotos". Professor no filtro: histórico e fotos das presenças dele.
   Cartão "E-mail de recuperação" no perfil tem "Reenviar link" e mostra o código do erro do Firebase.
 - Professor com acesso liberado (`professorEquipe` em AlunoHome) tem 4 abas: "Minha presença" (primeira
-  tela: `CheckInCard` para ele marcar a própria presença quando treina, depois perfil/e-mail), "Turma"
+  tela: `CheckInCard` para ele marcar a própria presença quando treina, depois perfil/e-mail), "Presença da turma"
   (`TurmaCard`, presença de uma ou mais pessoas), "Cadastros (N pendentes)" (`AprovacoesCard` +
-  `CadastrarAlunoCard`) e "Minhas presenças". No celular as abas não mostram ícone (cabem na largura).
+  `CadastrarAlunoCard`) e "Minhas presenças".
+- Navegação (`Navegacao` + `MenuCelular` em `src/ui.jsx`, usados no admin e no aluno/professor): no
+  computador, abas embaixo do cabeçalho; no celular, menu ☰ no canto superior direito (páginas + Atualizar/
+  Sair; bolinha vermelha e número quando há cadastros pendentes) e o nome da página atual embaixo do cabeçalho.
 - Aluno/professor tem as abas "Início" e "Minhas presenças" (`src/MinhasPresencas.jsx`): dias em que
   treinou (unidade, período, professor, hora; professor também "Deu aula") e faltas (dias com aula na
   unidade+período do cadastro desde 02/12/2026 sem presença no dia; hoje não conta), com filtro de mês.

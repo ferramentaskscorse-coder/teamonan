@@ -5,7 +5,7 @@ import { db, auth, logoutAny, setCpfIndex, getMyRole, getCpfIndexEntry, pedirEma
 import { createStudent, approveStudent, rejectStudent, mergeStudents, NOME_MESTRE, professoresComMestre, nomeProfessor } from "../data";
 import { periodoFixo, avisoPeriodoFixo } from "../grade";
 import { C, PERIODS, GRAUS, tipoFromGrau, fmtDate, todayISO, grauEdicaoLiberada, calcularIdade, ehMenorDeIdade, compressPhoto } from "../theme";
-import { Select, FieldLabel, Modal, TermoAceite, FotoCampo, BlocoResponsavel, validarResponsavel, DocumentosConferencia, faltandoParaAprovar, RecusaModal, JustificativaRetroativa, MarcaRetroativa, NavTab, ObservacaoGeral, SelecionarTodos, ConfirmarTodos } from "../ui";
+import { Select, FieldLabel, Modal, TermoAceite, FotoCampo, BlocoResponsavel, validarResponsavel, DocumentosConferencia, faltandoParaAprovar, RecusaModal, JustificativaRetroativa, MarcaRetroativa, Navegacao, MenuCelular, ObservacaoGeral, SelecionarTodos, ConfirmarTodos } from "../ui";
 import { avisoFaltas, contarFaltas } from "../faltas";
 import { CadastroPresencialModal } from "../CadastroPresencial";
 import MinhasPresencas from "../MinhasPresencas";
@@ -76,6 +76,16 @@ export default function AlunoHome({ onBack }) {
   // professor com acesso liberado ganha as abas "Presença da turma" e "Cadastros"
   const professorEquipe = me?.tipo === "professor" && isStaffUser;
   const pendentesCount = isStaffUser ? students.filter((s) => s.status === "pendente").length : 0;
+  const itensMenu = [
+    { key: "inicio", label: professorEquipe ? "Minha presença" : "Início", icon: Home },
+    ...(professorEquipe
+      ? [
+          { key: "turma", label: "Presença da turma", icon: Users },
+          { key: "cadastros", label: "Cadastros", icon: ClipboardList, badge: pendentesCount },
+        ]
+      : []),
+    { key: "presencas", label: "Minhas presenças", icon: CalendarDays },
+  ];
   const avisoFaltasAtual =
     me && me.status === "aprovado" && me.tipo !== "professor" && role !== undefined
       ? avisoFaltas(me.grau, contarFaltas(me, classes, attendance, todayISO()))
@@ -132,32 +142,16 @@ export default function AlunoHome({ onBack }) {
             Team Onan
           </div>
         </div>
-        <button onClick={handleLogout} style={{ color: C.textDim }} className="flex items-center gap-1.5 text-xs hover:opacity-80">
+        <button onClick={handleLogout} style={{ color: C.textDim }} className={`${me.status !== "pendente" ? "hidden sm:flex" : "flex"} items-center gap-1.5 text-xs hover:opacity-80`}>
           <LogOut size={14} />
           Sair
         </button>
+        {me.status !== "pendente" && (
+          <MenuCelular itens={itensMenu} ativo={aba} onChange={setAba} acoes={[{ label: "Sair", icon: LogOut, onClick: handleLogout }]} />
+        )}
       </div>
 
-      {me.status !== "pendente" && (
-        <div style={{ borderColor: C.line }} className="border-b flex px-2 sm:px-6 overflow-x-auto whitespace-nowrap">
-          <NavTab active={aba === "inicio"} onClick={() => setAba("inicio")} icon={Home}>
-            {professorEquipe ? "Minha presença" : "Início"}
-          </NavTab>
-          {professorEquipe && (
-            <NavTab active={aba === "turma"} onClick={() => setAba("turma")} icon={Users}>
-              Turma
-            </NavTab>
-          )}
-          {professorEquipe && (
-            <NavTab active={aba === "cadastros"} onClick={() => setAba("cadastros")} icon={ClipboardList}>
-              Cadastros{pendentesCount > 0 ? ` (${pendentesCount})` : ""}
-            </NavTab>
-          )}
-          <NavTab active={aba === "presencas"} onClick={() => setAba("presencas")} icon={CalendarDays}>
-            Minhas presenças
-          </NavTab>
-        </div>
-      )}
+      {me.status !== "pendente" && <Navegacao itens={itensMenu} ativo={aba} onChange={setAba} />}
 
       <div className="flex-1 p-4 sm:p-6 flex flex-col gap-6 max-w-xl mx-auto w-full">
         {me.status === "pendente" ? (

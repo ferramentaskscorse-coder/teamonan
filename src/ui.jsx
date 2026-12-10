@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Camera, Loader2, X, FileText } from "lucide-react";
+import { Camera, Loader2, X, FileText, Menu } from "lucide-react";
 import { C, TERMO_TEXTO, compressPhoto, calcularIdade, ehMenorDeIdade, FUSO } from "./theme";
 
 export function NavTab({ active, onClick, icon: Icon, children }) {
@@ -15,6 +15,93 @@ export function NavTab({ active, onClick, icon: Icon, children }) {
       <Icon size={15} className="hidden sm:block" />
       {children}
     </button>
+  );
+}
+
+// Navegação entre páginas. Computador: abas embaixo do cabeçalho. Celular: o
+// nome da página atual embaixo do cabeçalho e o menu ☰ (MenuCelular) no canto
+// superior direito. itens = [{ key, label, icon, badge? }].
+export function Navegacao({ itens, ativo, onChange }) {
+  const atual = itens.find((i) => i.key === ativo) || itens[0];
+  return (
+    <>
+      <div style={{ borderColor: C.line }} className="border-b hidden sm:flex px-6">
+        {itens.map((i) => (
+          <NavTab key={i.key} active={ativo === i.key} onClick={() => onChange(i.key)} icon={i.icon}>
+            {i.label}
+            {i.badge ? ` (${i.badge})` : ""}
+          </NavTab>
+        ))}
+      </div>
+      <div style={{ borderColor: C.line, color: C.text }} className="border-b sm:hidden px-4 py-2.5 text-sm font-semibold flex items-center gap-2">
+        {atual?.icon && <atual.icon size={15} />}
+        {atual?.label}
+      </div>
+    </>
+  );
+}
+
+// Botão ☰ (só no celular) que abre a lista de páginas e as ações (Atualizar, Sair).
+export function MenuCelular({ itens, ativo, onChange, acoes = [] }) {
+  const [aberto, setAberto] = useState(false);
+  const temBadge = itens.some((i) => i.badge);
+  return (
+    <div className="sm:hidden">
+      <button
+        onClick={() => setAberto((v) => !v)}
+        aria-label="Abrir menu"
+        aria-expanded={aberto}
+        style={{ color: C.text, borderColor: C.line }}
+        className="relative border rounded-md w-10 h-10 flex items-center justify-center"
+      >
+        {aberto ? <X size={20} /> : <Menu size={20} />}
+        {temBadge && !aberto && <span style={{ background: C.red }} className="absolute -top-1 -right-1 w-2.5 h-2.5 rounded-full" />}
+      </button>
+      {aberto && (
+        <>
+          <div onClick={() => setAberto(false)} style={{ background: "rgba(0,0,0,0.5)" }} className="fixed inset-0 z-40" />
+          <div
+            style={{ background: C.bgPanel, borderColor: C.line }}
+            className="fixed right-3 top-16 z-50 border rounded-md shadow-lg w-60 py-1 flex flex-col"
+          >
+            {itens.map((i) => (
+              <button
+                key={i.key}
+                onClick={() => {
+                  onChange(i.key);
+                  setAberto(false);
+                }}
+                style={{ color: ativo === i.key ? C.text : C.textDim, background: ativo === i.key ? C.bgRaised : "transparent", borderColor: ativo === i.key ? C.red : "transparent" }}
+                className="flex items-center gap-2.5 px-4 py-3 text-sm text-left border-l-2 font-medium"
+              >
+                {i.icon && <i.icon size={16} />}
+                <span className="flex-1">{i.label}</span>
+                {i.badge ? (
+                  <span style={{ background: C.red, color: C.text }} className="text-xs font-semibold rounded-full px-2 py-0.5">
+                    {i.badge}
+                  </span>
+                ) : null}
+              </button>
+            ))}
+            {acoes.length > 0 && <div style={{ borderColor: C.lineSoft }} className="border-t my-1" />}
+            {acoes.map((a) => (
+              <button
+                key={a.label}
+                onClick={() => {
+                  setAberto(false);
+                  a.onClick();
+                }}
+                style={{ color: C.textDim }}
+                className="flex items-center gap-2.5 px-4 py-3 text-sm text-left border-l-2 border-transparent"
+              >
+                {a.icon && <a.icon size={16} />}
+                {a.label}
+              </button>
+            ))}
+          </div>
+        </>
+      )}
+    </div>
   );
 }
 
