@@ -140,3 +140,61 @@ export function fmtDate(iso) {
   const [y, m, d] = iso.split("-");
   return `${d}/${m}/${y}`;
 }
+
+// ---------- foto de presença: localização + carimbo ----------
+// Pega a localização do aparelho (o navegador pergunta "Permitir?" na 1ª vez).
+// Rejeita com { code: 1 } (negou), 2 (GPS indisponível), 3 (demorou) ou 0 (sem suporte).
+export function pegarLocalizacao() {
+  return new Promise((resolve, reject) => {
+    if (!navigator.geolocation) return reject({ code: 0 });
+    navigator.geolocation.getCurrentPosition(
+      (pos) =>
+        resolve({
+          lat: Math.round(pos.coords.latitude * 1e6) / 1e6,
+          lng: Math.round(pos.coords.longitude * 1e6) / 1e6,
+          precisao: Math.round(pos.coords.accuracy || 0),
+        }),
+      (err) => reject({ code: err?.code || 2 }),
+      { enableHighAccuracy: true, timeout: 20000, maximumAge: 60000 }
+    );
+  });
+}
+
+export function linkMapa(loc) {
+  return loc ? `https://www.google.com/maps?q=${loc.lat},${loc.lng}` : "";
+}
+
+// "11/12/2026 21:05" no horário de Brasília
+export function dataHoraBrasilia(instante = new Date()) {
+  return new Intl.DateTimeFormat("pt-BR", { timeZone: FUSO, day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit" })
+    .format(instante)
+    .replace(",", "");
+}
+
+// Escreve linhas de texto numa faixa escura embaixo da foto (data URL JPEG).
+export function carimbarFoto(dataUrl, linhas) {
+  return new Promise((resolve, reject) => {
+    const img = new Image();
+    img.onerror = reject;
+    img.onload = () => {
+      const canvas = document.createElement("canvas");
+      canvas.width = img.width;
+      canvas.height = img.height;
+      const ctx = canvas.getContext("2d");
+      ctx.drawImage(img, 0, 0);
+      const fonte = Math.max(11, Math.round(img.width / 32));
+      const alturaLinha = Math.round(fonte * 1.35);
+      const faixa = alturaLinha * linhas.length + Math.round(fonte * 0.8);
+      ctx.fillStyle = "rgba(0,0,0,0.6)";
+      ctx.fillRect(0, img.height - faixa, img.width, faixa);
+      ctx.fillStyle = "#fff";
+      ctx.font = `600 ${fonte}px sans-serif`;
+      ctx.textBaseline = "top";
+      linhas.forEach((t, i) => {
+        ctx.fillText(t, Math.round(fonte * 0.5), img.height - faixa + Math.round(fonte * 0.4) + i * alturaLinha, img.width - fonte);
+      });
+      resolve(canvas.toDataURL("image/jpeg", 0.7));
+    };
+    img.src = dataUrl;
+  });
+}
