@@ -1,10 +1,10 @@
 import { useState, useEffect } from "react";
 import { collection, onSnapshot, addDoc, updateDoc, deleteDoc, doc, setDoc, getDoc, query, where, serverTimestamp, writeBatch } from "firebase/firestore";
-import { Camera, Check, LogOut, Pencil, AlertTriangle, Loader2, Users, Clock, X, Home, CalendarDays, ClipboardList } from "lucide-react";
+import { Camera, Check, LogOut, Pencil, AlertTriangle, Loader2, Users, Clock, X, Home, CalendarDays, ClipboardList, MapPin, Image as ImageIcon } from "lucide-react";
 import { db, auth, logoutAny, setCpfIndex, getMyRole, getCpfIndexEntry, pedirEmailRecuperacao } from "../firebase";
 import { createStudent, approveStudent, rejectStudent, mergeStudents, NOME_MESTRE, professoresComMestre, nomeProfessor } from "../data";
 import { periodoFixo, avisoPeriodoFixo, presencaAindaTravada, horaBrasilia, fmtHora, semAulaNaGrade, resumoGrade } from "../grade";
-import { C, PERIODS, GRAUS, tipoFromGrau, fmtDate, todayISO, grauEdicaoLiberada, calcularIdade, ehMenorDeIdade, compressPhoto } from "../theme";
+import { C, PERIODS, GRAUS, tipoFromGrau, fmtDate, todayISO, grauEdicaoLiberada, calcularIdade, ehMenorDeIdade, compressPhoto, pegarLocalizacao, carimbarFoto, dataHoraBrasilia } from "../theme";
 import { Select, FieldLabel, Modal, TermoAceite, FotoCampo, BlocoResponsavel, validarResponsavel, DocumentosConferencia, faltandoParaAprovar, RecusaModal, JustificativaRetroativa, MarcaRetroativa, Navegacao, MenuCelular, ObservacaoGeral, SelecionarTodos, ConfirmarTodos, listaPresenca, FiltroLista, TagCadastro } from "../ui";
 import { avisoFaltas, contarFaltas } from "../faltas";
 import { CadastroPresencialModal } from "../CadastroPresencial";
@@ -1068,6 +1068,9 @@ function CheckInCard({ me, units, professores, classes, attendance, podeRetroati
   const [popup, setPopup] = useState(null);
   const [done, setDone] = useState(false);
   const [justificativa, setJustificativa] = useState("");
+  // "camera" = tirada agora pelo app; "galeria" = foto escolhida (ex.: enviada pelo professor)
+  const [fotoOrigem, setFotoOrigem] = useState("");
+  const [etapa, setEtapa] = useState("");
 
   // grade fixa (Matraca/Takeda): período definido pela unidade + dia da semana
   const fixoCheckIn = periodoFixo(units.find((u) => u.id === unitId)?.name, date);
@@ -1103,14 +1106,16 @@ function CheckInCard({ me, units, professores, classes, attendance, podeRetroati
   const aulaDoDia = presencaDoDia ? classes.find((c) => c.id === presencaDoDia.classId) : null;
   const alreadyMarked = !!presencaDoDia;
 
-  async function handlePhoto(e) {
+  async function handlePhoto(e, origem) {
     const file = e.target.files?.[0];
+    e.target.value = "";
     if (!file) return;
     setDone(false);
     setCompressing(true);
     try {
       const dataUrl = await compressPhoto(file);
       setPhotoDataUrl(dataUrl);
+      setFotoOrigem(origem);
     } catch (err) {
       setPopup({ genericError: true });
     }
@@ -1132,6 +1137,37 @@ function CheckInCard({ me, units, professores, classes, attendance, podeRetroati
     if (semAula || presencaAindaTravada(unitName, date, periodo, todayISO(), horaBrasilia())) return;
 
     setBusy(true);
+
+    // localização obrigatória na presença do dia (não na retroativa do professor)
+    let localizacao = null;
+    if (!retroativa) {
+      setEtapa("Pegando sua localização...");
+      try {
+        localizacao = await pegarLocalizacao();
+      } catch (err) {
+        setEtapa("");
+        setBusy(false);
+        setPopup({ semLocalizacao: err?.code === 1 ? "negada" : "falhou" });
+        return;
+      }
+    }
+
+    // carimbo na foto: data/hora (Brasília), unidade, origem e localização
+    let fotoFinal = photoDataUrl;
+    if (photoDataUrl) {
+      setEtapa("Preparando a foto...");
+      try {
+        fotoFinal = await carimbarFoto(photoDataUrl, [
+          `${dataHoraBrasilia()} · ${unitName} · ${periodo}`,
+          fotoOrigem === "galeria" ? "Foto da galeria (enviada)" : "Foto tirada na hora",
+          localizacao ? `Local: ${localizacao.lat}, ${localizacao.lng} (±${localizacao.precisao} m)` : "Sem localização (presença retroativa)",
+        ]);
+      } catch (err) {
+        fotoFinal = photoDataUrl;
+      }
+    }
+    setEtapa("Enviando...");
+
     try {
       let classId = currentClass?.id;
       if (!classId) {
@@ -1142,7 +1178,8 @@ function CheckInCard({ me, units, professores, classes, attendance, podeRetroati
         classId,
         studentId: me.id,
         studentUid: me.uid || auth.currentUser.uid,
-        ...(photoDataUrl ? { photoUrl: photoDataUrl } : {}),
+        ...(fotoFinal ? { photoUrl: fotoFinal, fotoOrigem: fotoOrigem || "galeria" } : {}),
+        ...(localizacao ? { localizacao } : {}),
         confirmedAt: serverTimestamp(),
         ...(retroativa
           ? { retroativo: true, justificativa: justificativa.trim(), lancadoPorTipo: "professor", lancadoPorNome: me.name || "", lancadoPorUid: auth.currentUser?.uid || null }
@@ -1151,9 +1188,11 @@ function CheckInCard({ me, units, professores, classes, attendance, podeRetroati
       setJustificativa("");
       setDone(true);
       setPhotoDataUrl(null);
+      setFotoOrigem("");
     } catch (err) {
       setPopup({ genericError: true });
     }
+    setEtapa("");
     setBusy(false);
   }
 
@@ -1256,14 +1295,35 @@ function CheckInCard({ me, units, professores, classes, attendance, podeRetroati
         </div>
       ) : (
         <>
-          <label
-            style={{ background: C.bgRaised, borderColor: C.line, color: C.textDim }}
-            className="border rounded-md px-3 py-3 text-sm flex items-center justify-center gap-2 cursor-pointer"
-          >
-            {compressing ? <Loader2 size={16} className="animate-spin" /> : <Camera size={16} />}
-            {compressing ? "Preparando foto..." : photoDataUrl ? "Trocar foto" : retroativa ? "Foto (opcional na presença retroativa)" : "Tirar ou escolher uma foto"}
-            <input type="file" accept="image/*" onChange={handlePhoto} className="hidden" disabled={compressing} />
-          </label>
+          {retroativa && (
+            <div style={{ color: C.textFaint }} className="text-xs -mb-1">
+              Foto opcional na presença retroativa.
+            </div>
+          )}
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+            <label
+              style={{ background: C.bgRaised, borderColor: C.line, color: C.textDim }}
+              className="border rounded-md px-3 py-3 text-sm flex items-center justify-center gap-2 cursor-pointer"
+            >
+              {compressing ? <Loader2 size={16} className="animate-spin" /> : <Camera size={16} />}
+              {compressing ? "Preparando foto..." : photoDataUrl && fotoOrigem === "camera" ? "Tirar outra foto" : "Tirar foto agora"}
+              <input type="file" accept="image/*" capture="user" onChange={(e) => handlePhoto(e, "camera")} className="hidden" disabled={compressing} />
+            </label>
+            <label
+              style={{ background: C.bgRaised, borderColor: C.line, color: C.textDim }}
+              className="border rounded-md px-3 py-3 text-sm flex items-center justify-center gap-2 cursor-pointer"
+            >
+              <ImageIcon size={16} />
+              {photoDataUrl && fotoOrigem === "galeria" ? "Escolher outra foto" : "Usar foto enviada pelo professor"}
+              <input type="file" accept="image/*" onChange={(e) => handlePhoto(e, "galeria")} className="hidden" disabled={compressing} />
+            </label>
+          </div>
+          {!retroativa && (
+            <div style={{ color: C.textFaint }} className="text-xs -mt-1 flex items-start gap-1.5">
+              <MapPin size={12} className="shrink-0 mt-0.5" />
+              <span>Ao confirmar, o app pega sua localização (permita quando o celular perguntar). A data, a hora e o local ficam carimbados na foto.</span>
+            </div>
+          )}
 
           {photoDataUrl && (
             <img src={photoDataUrl} alt="Prévia da foto" className="rounded-md w-full max-h-48 object-cover" />
@@ -1283,7 +1343,7 @@ function CheckInCard({ me, units, professores, classes, attendance, podeRetroati
             className="rounded-md py-2.5 text-sm font-semibold flex items-center justify-center gap-2 disabled:opacity-50"
           >
             {busy ? <Loader2 size={16} className="animate-spin" /> : <Check size={16} />}
-            Confirmar presença
+            {busy && etapa ? etapa : "Confirmar presença"}
           </button>
         </>
       )}
@@ -1298,6 +1358,24 @@ function CheckInCard({ me, units, professores, classes, attendance, podeRetroati
               <div style={{ color: C.textDim }} className="text-sm">
                 Não consegui enviar sua presença agora. Tente de novo.
               </div>
+            ) : popup.semLocalizacao ? (
+              <>
+                <div style={{ color: C.text }} className="font-semibold">
+                  {popup.semLocalizacao === "negada" ? "Ative a localização para marcar presença" : "Não consegui pegar sua localização"}
+                </div>
+                <div style={{ color: C.textDim }} className="text-sm leading-relaxed text-left">
+                  {popup.semLocalizacao === "negada" ? (
+                    <>
+                      A presença só é marcada com a localização. Para liberar:
+                      <br />• <b>Android (Chrome):</b> toque no cadeado ao lado do endereço do site → Permissões → Localização → Permitir.
+                      <br />• <b>iPhone:</b> Ajustes → Privacidade → Serviços de Localização (ligado) → Safari (ou Chrome) → "Ao Usar o App".
+                      <br />Depois toque em Confirmar presença de novo.
+                    </>
+                  ) : (
+                    <>Confira se a localização (GPS) do celular está ligada e tente de novo. Se continuar, vá para um lugar aberto ou perto de uma janela.</>
+                  )}
+                </div>
+              </>
             ) : popup.dataInvalida ? (
               <>
                 <div style={{ color: C.text }} className="font-semibold">

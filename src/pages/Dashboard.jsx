@@ -1,5 +1,5 @@
 import { useState, useMemo } from "react";
-import { C, GRAUS, PERIODS, fmtDate, todayISO, somarDias, FUSO } from "../theme";
+import { C, GRAUS, PERIODS, fmtDate, todayISO, somarDias, FUSO, linkMapa } from "../theme";
 import { professoresComMestre, MESTRE } from "../data";
 import { Select, EmptyState, StatCard, SectionTitle, TaxaBar } from "../ui";
 import { avisoFaltas, contarFaltas, limitesFaltas, FALTAS_INICIO } from "../faltas";
@@ -373,6 +373,8 @@ export default function Dashboard({ units, students, classes, attendance }) {
           unitName: units.find((u) => u.id === cls.unitId)?.name || "—",
           hasPhoto: !!a.photoUrl,
           photoUrl: a.photoUrl || null,
+          fotoOrigem: a.fotoOrigem || "",
+          localizacao: a.localizacao || null,
           observacao: a.observacao || "",
           horaConfirmada,
         };
@@ -1226,7 +1228,13 @@ export default function Dashboard({ units, students, classes, attendance }) {
                       </div>
                       <div style={{ color: C.textFaint }} className="text-xs">
                         {h.teacherName} · {h.unitName}
-                        {h.hasPhoto ? " · com foto" : ""}
+                        {h.hasPhoto ? (h.fotoOrigem === "camera" ? " · foto tirada na hora" : h.fotoOrigem === "galeria" ? " · foto da galeria" : " · com foto") : ""}
+                        {h.localizacao && (
+                          <>
+                            {" · "}
+                            <LinkMapa loc={h.localizacao} />
+                          </>
+                        )}
                       </div>
                       {h.observacao && (
                         <div style={{ color: C.brass }} className="text-xs break-words">
@@ -1276,7 +1284,9 @@ export default function Dashboard({ units, students, classes, attendance }) {
                     <div style={{ color: C.textFaint }}>
                       {h.unitName} · {h.teacherName}
                       {h.horaConfirmada ? ` · ${h.horaConfirmada}` : ""}
+                      {h.fotoOrigem === "galeria" ? " · galeria" : h.fotoOrigem === "camera" ? " · na hora" : ""}
                     </div>
+                    {h.localizacao && <LinkMapa loc={h.localizacao} />}
                   </div>
                 </div>
               ))}
@@ -1291,6 +1301,11 @@ export default function Dashboard({ units, students, classes, attendance }) {
           <div style={{ color: C.text }} className="text-sm">
             {fmtDate(fotoAberta.date)} · {fotoAberta.period} · {fotoAberta.unitName}
           </div>
+          {fotoAberta.localizacao && (
+            <div onClick={(e) => e.stopPropagation()} className="text-sm">
+              <LinkMapa loc={fotoAberta.localizacao} />
+            </div>
+          )}
           <div style={{ color: C.textFaint }} className="text-xs">
             Toque para fechar
           </div>
@@ -1328,5 +1343,21 @@ export default function Dashboard({ units, students, classes, attendance }) {
         </div>
       </div>
     </div>
+  );
+}
+
+// link "ver no mapa (±N m)" para a localização gravada na presença
+function LinkMapa({ loc }) {
+  return (
+    <a
+      href={linkMapa(loc)}
+      target="_blank"
+      rel="noopener noreferrer"
+      onClick={(e) => e.stopPropagation()}
+      style={{ color: C.oliveBright }}
+      className="underline underline-offset-2"
+    >
+      ver no mapa (±{loc.precisao} m)
+    </a>
   );
 }
