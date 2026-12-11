@@ -419,8 +419,8 @@ function TermoModal({ onClose }) {
   );
 }
 
-function dataHoraTermo(s) {
-  const d = s?.termosAceitosEm?.toDate ? s.termosAceitosEm.toDate() : null;
+function dataHoraTermo(s, campo = "termosAceitosEm") {
+  const d = s?.[campo]?.toDate ? s[campo].toDate() : null;
   return d ? d.toLocaleString("pt-BR", { timeZone: FUSO, day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit" }) : "";
 }
 
@@ -504,6 +504,11 @@ export function DocumentosConferencia({ s, conferido, onConferido }) {
             <FileText size={12} />
             ler termo
           </button>
+        </div>
+        <div style={{ color: s.localizacaoAceita ? C.oliveBright : C.brass }}>
+          {s.localizacaoAceita
+            ? `Localização autorizada${dataHoraTermo(s, "localizacaoAceitaEm") ? ` em ${dataHoraTermo(s, "localizacaoAceitaEm")}` : ""}`
+            : "Localização ainda NÃO autorizada (o pop-up aparece no próximo acesso)"}
         </div>
       </div>
 

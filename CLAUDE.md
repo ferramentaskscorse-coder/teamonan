@@ -130,6 +130,12 @@ disso: fechar o app/aba e abrir de novo (ou limpar dados do site no Chrome).
   Brasília, unidade, período, origem e lat/lng (±m). Grava `fotoOrigem` ("camera"/"galeria") e
   `localizacao {lat,lng,precisao}`. Retroativa do professor: sem localização. Painel (histórico e fotos)
   mostra a origem e "ver no mapa". Sem mudança em `firestore.rules` (não restringem campos). Termo (`TERMO_TEXTO`) tem a cláusula 8 sobre a localização.
+  Autorização da localização: `studentsPrivate.localizacaoAceita`/`localizacaoAceitaEm` (gravados junto com o
+  termo no cadastro, concluir cadastro e cadastro presencial; o "assumir cadastro antigo" não grava porque a regra
+  limita os campos). Quem não tem vê o pop-up `AutorizacaoLocalizacaoModal` (AlunoHome) a cada acesso
+  ("Autorizo" grava e já pede a permissão do celular; "Agora não" fecha) e não marca presença do dia sem
+  autorizar. Equipe vê "Localização autorizada em ..." na conferência (`DocumentosConferencia`) e na lista
+  de Alunos e Professores. Não bloqueia aprovação.
 - 1 presença por pessoa (aluno ou professor) por dia + período, em qualquer professor/unidade (desde
   08/12/2026; antes era 1 por dia). Manhã e noite no mesmo dia pode. Aluno vê "Presença já confirmada"
   (com período, professor e unidade) em vez do botão; equipe vê pop-up ao tentar marcar outra aula no

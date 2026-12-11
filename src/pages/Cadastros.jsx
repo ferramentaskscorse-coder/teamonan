@@ -1244,6 +1244,17 @@ function PeopleList({ units, students }) {
                     }`
                   : "Termo não aceito"}
               </div>
+              <div style={{ color: s.localizacaoAceita ? C.oliveBright : C.textFaint }} className="text-xs truncate">
+                {s.localizacaoAceita
+                  ? `Localização autorizada${
+                      s.localizacaoAceitaEm?.toDate
+                        ? ` em ${fmtDate(dataBrasilia(s.localizacaoAceitaEm.toDate()))} às ${s.localizacaoAceitaEm
+                            .toDate()
+                            .toLocaleTimeString("pt-BR", { timeZone: FUSO, hour: "2-digit", minute: "2-digit" })}`
+                        : ""
+                    }`
+                  : "Localização não autorizada"}
+              </div>
             </div>
             <div className="flex items-center gap-2.5 shrink-0">
               <button
