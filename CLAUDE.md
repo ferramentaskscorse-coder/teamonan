@@ -129,7 +129,7 @@ disso: fechar o app/aba e abrir de novo (ou limpar dados do site no Chrome).
   Sem trava de distância da unidade (decisão da Karen). A foto recebe carimbo (`carimbarFoto`): data/hora de
   Brasília, unidade, período, origem e lat/lng (±m). Grava `fotoOrigem` ("camera"/"galeria") e
   `localizacao {lat,lng,precisao}`. Retroativa do professor: sem localização. Painel (histórico e fotos)
-  mostra a origem e "ver no mapa". Sem mudança em `firestore.rules` (não restringem campos).
+  mostra a origem e "ver no mapa". Sem mudança em `firestore.rules` (não restringem campos). Termo (`TERMO_TEXTO`) tem a cláusula 8 sobre a localização.
 - 1 presença por pessoa (aluno ou professor) por dia + período, em qualquer professor/unidade (desde
   08/12/2026; antes era 1 por dia). Manhã e noite no mesmo dia pode. Aluno vê "Presença já confirmada"
   (com período, professor e unidade) em vez do botão; equipe vê pop-up ao tentar marcar outra aula no
@@ -191,7 +191,6 @@ disso: fechar o app/aba e abrir de novo (ou limpar dados do site no Chrome).
 
 ## Pendências
 - Decidir o tratamento de fotos suspeitas de IA (só câmera e/ou botão "invalidar presença").
-- Termo: a Karen decide se inclui uma linha sobre a coleta da localização na presença (LGPD).
 - Confirmar com o mestre: faltas só nos dias contratados? falta justificada/abono? aluno pode mudar
   o próprio grau?
 - Restringir visibilidade de documentos de menores só ao mestre (opcional).
