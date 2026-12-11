@@ -31,8 +31,11 @@ Eu declaro, para os devidos fins, que:
 6. A autorização abrange a veiculação do material em mídias impressas, digitais, redes sociais, sites, vídeos e demais meios de comunicação no Brasil e no exterior.
 7. Declaro estar ciente de que não haverá qualquer compensação financeira pelo uso da imagem.
 
-3. DISPOSIÇÕES GERAIS:
-8. Este termo tem validade por prazo indeterminado, a partir da data de sua assinatura (o aceite eletrônico abaixo, com CPF e data/hora registrados pelo sistema).
+3. LOCALIZAÇÃO NA MARCAÇÃO DE PRESENÇA:
+8. Autorizo a coleta da minha localização no momento da marcação de presença, apenas para conferência da presença.
+
+4. DISPOSIÇÕES GERAIS:
+9. Este termo tem validade por prazo indeterminado, a partir da data de sua assinatura (o aceite eletrônico abaixo, com CPF e data/hora registrados pelo sistema).
 
 Declaro que li e compreendi todas as cláusulas deste termo, estando de pleno acordo com seu conteúdo.`;
 
