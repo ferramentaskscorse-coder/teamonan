@@ -280,6 +280,9 @@ export default function AlunoAuth({ onBack }) {
           : {}),
         termosAceitos: true,
         termosAceitosEm: serverTimestamp(),
+        // o termo inclui a cláusula 8 (localização na marcação de presença)
+        localizacaoAceita: true,
+        localizacaoAceitaEm: serverTimestamp(),
       });
 
       // Índice CPF -> e-mail (usado só para login/recuperação de senha). Se

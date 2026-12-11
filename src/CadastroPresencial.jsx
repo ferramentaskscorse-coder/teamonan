@@ -95,6 +95,9 @@ export function CadastroPresencialModal({ units, onClose, onSaved }) {
         docFoto,
         termosAceitos: true,
         termosAceitosEm: serverTimestamp(),
+        // o termo inclui a cláusula 8 (localização na marcação de presença)
+        localizacaoAceita: true,
+        localizacaoAceitaEm: serverTimestamp(),
       };
       if (menorDeIdade) {
         payload.responsavelNome = form.responsavelNome.trim();

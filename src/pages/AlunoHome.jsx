@@ -66,6 +66,23 @@ export default function AlunoHome({ onBack }) {
   }, [uid]);
 
   const me = students.find((s) => s.uid === uid);
+
+  // Autorização da localização (cláusula 8 do termo). Quem se cadastrou antes
+  // dela vê o pop-up a cada acesso até autorizar; sem isso não marca presença.
+  const [meuPriv, setMeuPriv] = useState(null);
+  const [pedirLocal, setPedirLocal] = useState(false);
+  useEffect(() => {
+    if (!me?.id) return;
+    return onSnapshot(
+      doc(db, "studentsPrivate", me.id),
+      (d) => setMeuPriv(d.exists() ? d.data() : {}),
+      () => setMeuPriv({})
+    );
+  }, [me?.id]);
+  const precisaAutorizarLocal = !!me && me.status !== "bloqueado" && meuPriv !== null && !meuPriv.localizacaoAceita;
+  useEffect(() => {
+    if (precisaAutorizarLocal) setPedirLocal(true);
+  }, [precisaAutorizarLocal]);
   const professores = professoresComMestre(students);
   const studentsCompletos = isStaffUser ? mergeStudents(students, studentsPriv) : students;
 
@@ -135,6 +152,7 @@ export default function AlunoHome({ onBack }) {
 
   return (
     <div style={{ background: C.bg }} className="w-full min-h-screen flex flex-col">
+      {pedirLocal && precisaAutorizarLocal && <AutorizacaoLocalizacaoModal me={me} onClose={() => setPedirLocal(false)} />}
       <div style={{ background: C.bgPanel, borderColor: C.line }} className="border-b flex items-center justify-between px-4 py-3 sm:px-6">
         <div className="flex items-center gap-2.5">
           <img src={logo} alt="Team Onan" className="w-9 h-9 rounded-full object-cover shrink-0" style={{ border: `1.5px solid ${C.red}` }} />
@@ -183,7 +201,7 @@ export default function AlunoHome({ onBack }) {
         ) : professorEquipe ? (
           // professor: a primeira tela é marcar a própria presença (quando ele treina)
           <>
-            <CheckInCard me={me} units={units} professores={professores} classes={classes} attendance={attendance} podeRetroativo />
+            <CheckInCard me={me} units={units} professores={professores} classes={classes} attendance={attendance} podeRetroativo precisaAutorizarLocal={precisaAutorizarLocal} onPedirAutorizacao={() => setPedirLocal(true)} />
             <ProfileCard me={me} units={units} />
             <EmailRecuperacaoCard me={me} />
           </>
@@ -197,7 +215,7 @@ export default function AlunoHome({ onBack }) {
                 O acesso de professor ainda não foi liberado. Fale com a administração.
               </div>
             )}
-            <CheckInCard me={me} units={units} professores={professores} classes={classes} attendance={attendance} />
+            <CheckInCard me={me} units={units} professores={professores} classes={classes} attendance={attendance} precisaAutorizarLocal={precisaAutorizarLocal} onPedirAutorizacao={() => setPedirLocal(true)} />
           </>
         )}
       </div>
@@ -317,6 +335,9 @@ function CompleteCadastro({ units, onLogout, recusa }) {
           : {}),
         termosAceitos: true,
         termosAceitosEm: serverTimestamp(),
+        // o termo inclui a cláusula 8 (localização na marcação de presença)
+        localizacaoAceita: true,
+        localizacaoAceitaEm: serverTimestamp(),
       });
       // cadastro novo enviado: o aviso da recusa anterior não vale mais
       if (recusa) await deleteDoc(doc(db, "recusas", auth.currentUser.uid)).catch(() => {});
@@ -1057,7 +1078,7 @@ function TurmaCard({ me, units, students, classes, attendance }) {
 
 // podeRetroativo: professor com acesso de equipe pode lançar a própria presença
 // de um dia anterior, com justificativa (igual à tela da equipe); aluno não.
-function CheckInCard({ me, units, professores, classes, attendance, podeRetroativo = false }) {
+function CheckInCard({ me, units, professores, classes, attendance, podeRetroativo = false, precisaAutorizarLocal = false, onPedirAutorizacao }) {
   const [unitId, setUnitId] = useState(me.unitId || "");
   const [teacherId, setTeacherId] = useState("");
   const [date, setDate] = useState(todayISO());
@@ -1135,6 +1156,11 @@ function CheckInCard({ me, units, professores, classes, attendance, podeRetroati
       return;
     }
     if (semAula || presencaAindaTravada(unitName, date, periodo, todayISO(), horaBrasilia())) return;
+    // presença do dia exige a autorização da localização (cláusula 8 do termo)
+    if (!retroativa && precisaAutorizarLocal) {
+      onPedirAutorizacao?.();
+      return;
+    }
 
     setBusy(true);
 
@@ -1395,5 +1421,69 @@ function CheckInCard({ me, units, professores, classes, attendance, podeRetroati
         </Modal>
       )}
     </div>
+  );
+}
+
+// Pop-up de autorização da localização (cláusula 8 do termo) para quem já era
+// cadastrado antes dela. "Autorizo" grava em studentsPrivate e já pede a
+// permissão de localização do celular; "Agora não" volta no próximo acesso.
+function AutorizacaoLocalizacaoModal({ me, onClose }) {
+  const [busy, setBusy] = useState(false);
+  const [erro, setErro] = useState("");
+
+  async function autorizar() {
+    setBusy(true);
+    setErro("");
+    try {
+      await setDoc(
+        doc(db, "studentsPrivate", me.id),
+        { uid: auth.currentUser?.uid || me.uid, localizacaoAceita: true, localizacaoAceitaEm: serverTimestamp() },
+        { merge: true }
+      );
+    } catch (err) {
+      setErro("Não consegui salvar a autorização agora. Tente de novo.");
+      setBusy(false);
+      return;
+    }
+    // já dispara o "Permitir localização?" do celular (o resultado não importa aqui)
+    await pegarLocalizacao().catch(() => {});
+    setBusy(false);
+    onClose();
+  }
+
+  return (
+    <Modal onClose={() => {}}>
+      <div className="flex flex-col gap-3 p-2">
+        <div className="flex items-center gap-2" style={{ color: C.text }}>
+          <MapPin size={18} color={C.red} />
+          <span className="font-semibold">Autorização de localização</span>
+        </div>
+        <div style={{ color: C.textDim }} className="text-sm leading-relaxed">
+          O termo da Team Onan ganhou uma cláusula nova. Para marcar presença, o app passa a usar a localização do seu celular
+          no momento da marcação.
+        </div>
+        <div style={{ background: C.bgRaised, borderColor: C.line, color: C.text }} className="border rounded-md p-3 text-sm leading-relaxed">
+          <b>3. LOCALIZAÇÃO NA MARCAÇÃO DE PRESENÇA:</b>
+          <br />
+          8. Autorizo a coleta da minha localização no momento da marcação de presença, apenas para conferência da presença.
+        </div>
+        <div style={{ color: C.textFaint }} className="text-xs leading-relaxed">
+          Ao tocar em "Autorizo", o celular pode perguntar se permite o acesso à localização: toque em <b>Permitir</b>. Sem essa
+          autorização não é possível marcar presença.
+        </div>
+        {erro && (
+          <div style={{ color: C.red }} className="text-xs">
+            {erro}
+          </div>
+        )}
+        <button onClick={autorizar} disabled={busy} style={{ background: C.red, color: C.text }} className="rounded-md py-2.5 text-sm font-semibold flex items-center justify-center gap-2 disabled:opacity-50">
+          {busy ? <Loader2 size={16} className="animate-spin" /> : <Check size={16} />}
+          Autorizo
+        </button>
+        <button onClick={onClose} disabled={busy} style={{ color: C.textDim }} className="text-xs underline underline-offset-2">
+          Agora não (vou ver de novo no próximo acesso)
+        </button>
+      </div>
+    </Modal>
   );
 }
