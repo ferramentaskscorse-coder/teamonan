@@ -142,7 +142,9 @@ service cloud.firestore {
       // aluno só abre aula do dia de hoje; a equipe pode lançar retroativo
       allow create: if isStaff()
         || (signedIn() && dataNum(request.resource.data.date) == hojeBrasilia());
-      allow update, delete: if isAdmin();
+      allow update: if isAdmin();
+      // a equipe apaga a aula que ficou vazia ao corrigir a data de uma presença
+      allow delete: if isStaff();
     }
 
     // ---------- presenças ----------

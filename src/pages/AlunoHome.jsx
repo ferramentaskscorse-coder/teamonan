@@ -7,6 +7,7 @@ import { useEventos, EventoCheckInCard, EventosEquipe } from "../Eventos";
 import { periodoFixo, avisoPeriodoFixo, presencaAindaTravada, horaBrasilia, fmtHora, semAulaNaGrade, resumoGrade } from "../grade";
 import { C, PERIODS, GRAUS, tipoFromGrau, fmtDate, todayISO, grauEdicaoLiberada, calcularIdade, ehMenorDeIdade, compressPhoto, pegarLocalizacao, carimbarFoto, dataHoraBrasilia, localizarCadastro, msgErroLocalizacaoCadastro } from "../theme";
 import { Select, FieldLabel, Modal, TermoAceite, FotoCampo, BlocoResponsavel, validarResponsavel, DocumentosConferencia, faltandoParaAprovar, RecusaModal, JustificativaRetroativa, MarcaRetroativa, Navegacao, MenuCelular, ObservacaoGeral, SelecionarTodos, ConfirmarTodos, listaPresenca, FiltroLista, TagCadastro } from "../ui";
+import { CorrigirDataCard, MarcaDataCorrigida } from "../CorrigirData";
 import { avisoFaltas, contarFaltas } from "../faltas";
 import { CadastroPresencialModal } from "../CadastroPresencial";
 import MinhasPresencas from "../MinhasPresencas";
@@ -205,7 +206,16 @@ export default function AlunoHome({ onBack }) {
           <MinhasPresencas me={me} units={units} students={students} classes={classes} attendance={attendance} />
         ) : aba === "turma" && professorEquipe ? (
           // professor: marcar presença de uma ou mais pessoas da turma
-          <TurmaCard me={me} units={units} students={students} classes={classes} attendance={attendance} />
+          <>
+            <TurmaCard me={me} units={units} students={students} classes={classes} attendance={attendance} />
+            <CorrigirDataCard
+              students={students}
+              units={units}
+              classes={classes}
+              attendance={attendance}
+              por={{ tipo: "professor", nome: me.name || "" }}
+            />
+          </>
         ) : aba === "cadastros" && professorEquipe ? (
           // professor: aprovações pendentes e cadastro presencial
           <>
@@ -1049,6 +1059,7 @@ function TurmaCard({ me, units, students, classes, attendance }) {
                   )}
                   <TagCadastro pessoa={p} unitId={unitId} periodo={periodo} units={units} />
                   <MarcaRetroativa registro={registro} />
+                  <MarcaDataCorrigida registro={registro} />
                 </div>
                 <button
                   onClick={() => toggleAttendance(p.id, p.name)}
