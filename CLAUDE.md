@@ -86,6 +86,11 @@ disso: fechar o app/aba e abrir de novo (ou limpar dados do site no Chrome).
   Com "Selecionar dia": o dia da semana aparece embaixo do campo e nos títulos ("08/12/2026, terça-feira") e
   surge a lista "Presenças do dia" (quem marcou presença no dia, respeitando unidade/período/professor/aluno;
   tocar na linha abre a foto).
+  Gráfico de linha "Presenças por dia" é clicável (`GraficoLinha onSelect`): tocar num dia vira o filtro "Selecionar
+  dia" (no modo Mês, "Selecionar mês") e o Painel inteiro reflete; com um dia escolhido o gráfico mostra o mês desse dia
+  com o ponto em vermelho. Com dia escolhido aparece também "Resumo do dia" (`resumoDia`): 1 linha por unidade+período
+  com aula no dia (professores, presenças, faltas = cadastrados na unidade+período sem presença no dia; aviso "fora da
+  grade"; hoje mostra "—"), total e "Voltar para todas as datas".
   Aba do admin chama "Painel" (o arquivo continua `Dashboard.jsx`). Filtro de data: "Todas as datas",
   "Selecionar mês" ou "Selecionar dia" (abre o campo de mês/dia logo abaixo).
   "Frequência — <recorte>": rosca única sem legenda (1 fatia por unidade, do tamanho das presenças
