@@ -129,7 +129,7 @@ function RoscaUnidades({ porUnid, taxa, presentes, esperados }) {
   );
 }
 
-function GraficoLinha({ pontos, sufixo = "" }) {
+function GraficoLinha({ pontos, sufixo = "", onSelect, selecionado }) {
   const passo = 56;
   const alt = 170;
   const topo = 24;
@@ -145,15 +145,28 @@ function GraficoLinha({ pontos, sufixo = "" }) {
         <line x1="12" x2={largura - 8} y1={base} y2={base} stroke={C.line} />
         {pontos.length > 1 && <polyline points={linha} fill="none" stroke={C.brass} strokeWidth="2" strokeLinejoin="round" />}
         {pontos.map((p, i) => (
-          <g key={p.key}>
-            <circle cx={x(i)} cy={y(p.valor)} r="4" fill={C.brass} stroke={C.bgPanel} strokeWidth="2">
+          <g
+            key={p.key}
+            onClick={onSelect ? () => onSelect(p) : undefined}
+            style={{ cursor: onSelect ? "pointer" : "default" }}
+          >
+            {/* área maior para facilitar o toque no celular */}
+            {onSelect && <rect x={x(i) - passo / 2} y={0} width={passo} height={alt} fill="transparent" />}
+            <circle
+              cx={x(i)}
+              cy={y(p.valor)}
+              r={selecionado === p.key ? 6 : 4}
+              fill={selecionado === p.key ? C.red : C.brass}
+              stroke={C.bgPanel}
+              strokeWidth="2"
+            >
               <title>{p.titulo}</title>
             </circle>
             <text x={x(i)} y={y(p.valor) - 9} textAnchor="middle" fill={C.text} fontSize="11" fontWeight="600">
               {p.valor}
               {sufixo}
             </text>
-            <text x={x(i)} y={base + 16} textAnchor="middle" fill={C.textFaint} fontSize="10">
+            <text x={x(i)} y={base + 16} textAnchor="middle" fill={selecionado === p.key ? C.red : C.textFaint} fontSize="10" fontWeight={selecionado === p.key ? "700" : "400"}>
               {p.label}
             </text>
           </g>
@@ -405,9 +418,12 @@ export default function Dashboard({ units, students, classes, attendance }) {
   // gráfico por período — não considera o filtro de mês/ano (o objetivo aqui
   // é justamente mostrar a evolução ao longo do tempo), mas respeita
   // unidade/professor/aluno.
+  // com um dia escolhido, o gráfico mostra o mês inteiro desse dia (o dia fica em
+  // destaque) para dar para tocar em outro dia
+  const naDataGrafico = (d) => (modoData === "dia" && valorData ? d.slice(0, 7) === valorData.slice(0, 7) : naData(d));
   const chartBaseClasses = classes.filter(
     (c) =>
-      naData(c.date) &&
+      naDataGrafico(c.date) &&
       (!unitId || c.unitId === unitId) &&
       (!teacherId || c.teacherId === teacherId) &&
       (!periodo || c.period === periodo)
@@ -524,6 +540,20 @@ export default function Dashboard({ units, students, classes, attendance }) {
       .sort((x, y) => x.unitName.localeCompare(y.unitName, "pt-BR") || x.period.localeCompare(y.period, "pt-BR") || x.name.localeCompare(y.name, "pt-BR"));
   }, [modoData, valorData, attendance, classById, students, units, unitId, periodo, teacherId, studentId]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  // Toque no gráfico de linha: vira o filtro de data do Painel inteiro
+  function selecionarNoGrafico(p) {
+    if (granularidade === "dia") {
+      setModoData("dia");
+      setValorData(p.key);
+    } else if (granularidade === "mes") {
+      setModoData("mes");
+      setValorData(p.key);
+    } else return;
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  }
+  const pontoSelecionado =
+    modoData === "dia" && granularidade === "dia" ? valorData : modoData === "mes" && granularidade === "mes" ? valorData : null;
+
   // ---- Tabelona "Presenças e faltas por pessoa" (topo do Painel) ----
   // Presenças = todas as presenças da pessoa, em qualquer unidade/período (respeita
   // o filtro de data). Faltas = dias com aula na unidade + período do cadastro, desde
@@ -594,6 +624,7 @@ export default function Dashboard({ units, students, classes, attendance }) {
             if (presente.has(d)) continue;
             listaFaltas.push({
               date: d,
+              unitId: s.unitId,
               unitName: nomeUnidade(s.unitId),
               period: s.periodo,
               foraDaGrade: semAulaNaGrade(nomeUnidade(s.unitId), d, s.periodo),
@@ -630,6 +661,46 @@ export default function Dashboard({ units, students, classes, attendance }) {
     });
   }, [students, attendance, classes, classById, diasPresenteTodos, units, unitId, periodo, studentId, teacherId, modoData, valorData, hoje, ordemPessoas]);
   const pessoaDetalhe = pessoaDetalheId ? pessoasResumo.find((r) => r.id === pessoaDetalheId) || null : null;
+
+  // ---- Resumo do dia (com "Selecionar dia" ou tocando no gráfico) ----
+  // Uma linha por unidade + período com aula no dia: professores, presenças e faltas
+  // (faltas = quem tem cadastro nessa unidade + período e não esteve em nenhuma aula do dia).
+  const resumoDia = useMemo(() => {
+    if (modoData !== "dia" || !valorData) return null;
+    const grupos = new Map();
+    for (const c of classes) {
+      if (c.date !== valorData) continue;
+      if (unitId && c.unitId !== unitId) continue;
+      if (periodo && c.period !== periodo) continue;
+      if (teacherId && c.teacherId !== teacherId) continue;
+      const k = `${c.unitId}|${c.period}`;
+      if (!grupos.has(k)) {
+        const unitName = units.find((u) => u.id === c.unitId)?.name || "—";
+        grupos.set(k, { key: k, unitId: c.unitId, unitName, period: c.period, professores: new Set(), presencas: 0, faltas: 0, foraDaGrade: semAulaNaGrade(unitName, valorData, c.period) });
+      }
+      grupos.get(k).professores.add(professores.find((p) => p.id === c.teacherId)?.name || "—");
+    }
+    for (const p of presencasDoDia) {
+      const g = [...grupos.values()].find((x) => x.unitName === p.unitName && x.period === p.period);
+      if (g) g.presencas++;
+    }
+    for (const r of pessoasResumo) {
+      for (const f of r.listaFaltas) {
+        if (f.date !== valorData) continue;
+        const g = grupos.get(`${f.unitId}|${f.period}`);
+        if (g) g.faltas++;
+      }
+    }
+    const linhas = [...grupos.values()]
+      .map((g) => ({ ...g, professores: [...g.professores].join(", ") }))
+      .sort((a, b) => a.unitName.localeCompare(b.unitName, "pt-BR") || a.period.localeCompare(b.period, "pt-BR"));
+    return {
+      linhas,
+      presencas: linhas.reduce((t, l) => t + l.presencas, 0),
+      faltas: linhas.reduce((t, l) => t + l.faltas, 0),
+      ehHoje: valorData >= hoje,
+    };
+  }, [modoData, valorData, classes, units, unitId, periodo, teacherId, professores, presencasDoDia, pessoasResumo, hoje]); // eslint-disable-line react-hooks/exhaustive-deps
   function ordenarPor(campo) {
     setOrdemPessoas((o) => (o.campo === campo ? { campo, desc: !o.desc } : { campo, desc: campo === "presencas" || campo === "faltas" }));
   }
@@ -756,6 +827,82 @@ export default function Dashboard({ units, students, classes, attendance }) {
         <EmptyState text="Ainda não há aulas registradas. Os números de presença aparecem aqui assim que a primeira aula for marcada." />
       ) : (
         <>
+          {resumoDia && (
+            <div>
+              <SectionTitle>Resumo do dia — {rotuloData}</SectionTitle>
+              <div style={{ background: C.bgPanel, borderColor: C.line }} className="border rounded-md overflow-x-auto">
+                {resumoDia.linhas.length === 0 ? (
+                  <div style={{ color: C.textFaint }} className="text-sm p-4">
+                    Nenhuma aula registrada nesse dia{unitId || periodo || teacherId ? " com esses filtros" : ""}.
+                  </div>
+                ) : (
+                  <table className="w-full text-sm">
+                    <thead>
+                      <tr style={{ color: C.textFaint, borderColor: C.lineSoft }} className="border-b text-left text-xs">
+                        <th className="font-medium px-4 py-2">Unidade · período · professor</th>
+                        <th className="font-medium px-4 py-2 text-right">Presenças</th>
+                        <th className="font-medium px-4 py-2 text-right">Faltas</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {resumoDia.linhas.map((l) => (
+                        <tr key={l.key} style={{ borderColor: C.lineSoft }} className="border-b last:border-0">
+                          <td style={{ color: C.text }} className="px-4 py-2">
+                            <div className="font-medium">{l.unitName}</div>
+                            <div style={{ color: C.textFaint }} className="text-xs">
+                              {l.period} · {l.professores}
+                            </div>
+                            {l.foraDaGrade && (
+                              <div style={{ color: C.red }} className="text-xs">
+                                fora da grade (sem aula nesse dia e período)
+                              </div>
+                            )}
+                          </td>
+                          <td style={{ color: C.oliveBright }} className="px-4 py-2 text-right font-semibold">
+                            {l.presencas}
+                          </td>
+                          <td style={{ color: l.faltas ? C.red : C.textFaint }} className="px-4 py-2 text-right font-semibold">
+                            {resumoDia.ehHoje ? "—" : l.faltas}
+                          </td>
+                        </tr>
+                      ))}
+                      {resumoDia.linhas.length > 1 && (
+                        <tr style={{ borderColor: C.lineSoft }} className="border-t">
+                          <td style={{ color: C.text }} className="px-4 py-2 font-semibold">
+                            Total
+                          </td>
+                          <td style={{ color: C.oliveBright }} className="px-4 py-2 text-right font-semibold">
+                            {resumoDia.presencas}
+                          </td>
+                          <td style={{ color: resumoDia.faltas ? C.red : C.textFaint }} className="px-4 py-2 text-right font-semibold">
+                            {resumoDia.ehHoje ? "—" : resumoDia.faltas}
+                          </td>
+                        </tr>
+                      )}
+                    </tbody>
+                  </table>
+                )}
+              </div>
+              <div style={{ color: C.textFaint }} className="text-xs mt-1 flex flex-wrap gap-x-3 gap-y-1 items-center">
+                <span>
+                  Faltas = quem tem cadastro nessa unidade e período e não esteve em nenhuma aula do dia
+                  {resumoDia.ehHoje ? " (hoje ainda não conta falta)" : ""}. A lista de quem faltou está na tabela "Presenças e faltas por
+                  pessoa" abaixo (ordene por Faltas).
+                </span>
+                <button
+                  onClick={() => {
+                    setModoData("");
+                    setValorData("");
+                  }}
+                  style={{ color: C.brass }}
+                  className="underline underline-offset-2"
+                >
+                  Voltar para todas as datas
+                </button>
+              </div>
+            </div>
+          )}
+
           {modoData === "dia" && valorData && (
             <div>
               <SectionTitle>Presenças do dia — {rotuloData}</SectionTitle>
@@ -1039,7 +1186,9 @@ export default function Dashboard({ units, students, classes, attendance }) {
             )}
             <div style={{ color: C.textFaint }} className="text-xs mb-2">
               {granularidade === "dia"
-                ? "Cada ponto é um dia com aula (respeita todos os filtros; sem data escolhida, mostra os últimos 31 dias com aula)."
+                ? "Cada ponto é um dia com aula (respeita todos os filtros; sem data escolhida, mostra os últimos 31 dias com aula). Toque num dia para ver tudo daquele dia no Painel."
+                : granularidade === "mes"
+                ? "Respeita todos os filtros acima. Toque num mês para ver tudo daquele mês no Painel."
                 : "Respeita todos os filtros acima."}
             </div>
             <div style={{ background: C.bgPanel, borderColor: C.line }} className="border rounded-md p-4">
@@ -1048,7 +1197,7 @@ export default function Dashboard({ units, students, classes, attendance }) {
                   Sem aulas nesse recorte ainda.
                 </div>
               ) : (
-                <GraficoLinha pontos={chartData} />
+                <GraficoLinha pontos={chartData} onSelect={selecionarNoGrafico} selecionado={pontoSelecionado} />
               )}
             </div>
           </div>
