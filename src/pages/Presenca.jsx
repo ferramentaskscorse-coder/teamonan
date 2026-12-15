@@ -5,6 +5,7 @@ import { db, auth } from "../firebase";
 import { professoresComMestre, nomeProfessor } from "../data";
 import { C, PERIODS, fmtDate, todayISO } from "../theme";
 import { periodoFixo, avisoPeriodoFixo } from "../grade";
+import { CorrigirDataCard, MarcaDataCorrigida } from "../CorrigirData";
 import { Select, FieldLabel, EmptyState, Modal, JustificativaRetroativa, MarcaRetroativa, ObservacaoGeral, SelecionarTodos, ConfirmarTodos, listaPresenca, FiltroLista, TagCadastro } from "../ui";
 
 export default function Presenca({ units, students, classes, attendance }) {
@@ -272,6 +273,7 @@ export default function Presenca({ units, students, classes, attendance }) {
                       )}
                       <TagCadastro pessoa={p} unitId={selUnit} periodo={selPeriod} units={units} />
                       <MarcaRetroativa registro={registro} />
+                      <MarcaDataCorrigida registro={registro} />
                     </td>
                     <td className="px-4 py-2.5">
                       <div className="flex justify-center">
@@ -311,6 +313,10 @@ export default function Presenca({ units, students, classes, attendance }) {
           resultado={resultadoTodos}
         />
       )}
+
+      <div className="mt-6">
+        <CorrigirDataCard students={students} units={units} classes={classes} attendance={attendance} por={{ tipo: "admin", nome: "admin" }} />
+      </div>
 
       {popup && (
         <Modal onClose={() => setPopup(null)}>

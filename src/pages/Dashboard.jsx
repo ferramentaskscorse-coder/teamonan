@@ -2,6 +2,7 @@ import { useState, useMemo } from "react";
 import { C, GRAUS, PERIODS, fmtDate, todayISO, somarDias, FUSO, linkMapa, diaSemana, fmtDateSemana } from "../theme";
 import { professoresComMestre, MESTRE } from "../data";
 import { Select, EmptyState, StatCard, SectionTitle, TaxaBar } from "../ui";
+import { CorrigirDataModal, MarcaDataCorrigida } from "../CorrigirData";
 import { avisoFaltas, contarFaltas, limitesFaltas, FALTAS_INICIO } from "../faltas";
 import { semAulaNaGrade } from "../grade";
 
@@ -179,6 +180,7 @@ export default function Dashboard({ units, students, classes, attendance }) {
   const [periodo, setPeriodo] = useState("");
   const [verFotos, setVerFotos] = useState(false);
   const [fotoAberta, setFotoAberta] = useState(null);
+  const [corrigindo, setCorrigindo] = useState(null);
   // aluno cujo período do cadastro bate com o filtro de período
   const noPeriodo = (s) => !periodo || s.periodo === periodo;
   const [studentId, setStudentId] = useState("");
@@ -528,7 +530,9 @@ export default function Dashboard({ units, students, classes, attendance }) {
   // 02/12/2026, sem presença dela em nenhuma aula do dia (professor: dar aula também
   // conta como presente); hoje não conta. Unidade/período do filtro = os do cadastro.
   const [ordemPessoas, setOrdemPessoas] = useState({ campo: "name", desc: false });
-  const [pessoaDetalhe, setPessoaDetalhe] = useState(null);
+  // guarda só o id: a janela se atualiza sozinha (ex.: depois de corrigir uma data)
+  const [pessoaDetalheId, setPessoaDetalheId] = useState(null);
+  const setPessoaDetalhe = (r) => setPessoaDetalheId(r ? r.id : null);
   const pessoasResumo = useMemo(() => {
     const linhas = students
       .filter(
@@ -557,6 +561,7 @@ export default function Dashboard({ units, students, classes, attendance }) {
             deuAula: false,
             photoUrl: a.photoUrl || null,
             localizacao: a.localizacao || null,
+            dataCorrigida: a.dataCorrigida || null,
           };
         });
         const presente = new Set(diasTodos(s.id));
@@ -624,6 +629,7 @@ export default function Dashboard({ units, students, classes, attendance }) {
       return r * fator || a.name.localeCompare(b.name, "pt-BR");
     });
   }, [students, attendance, classes, classById, diasPresenteTodos, units, unitId, periodo, studentId, teacherId, modoData, valorData, hoje, ordemPessoas]);
+  const pessoaDetalhe = pessoaDetalheId ? pessoasResumo.find((r) => r.id === pessoaDetalheId) || null : null;
   function ordenarPor(campo) {
     setOrdemPessoas((o) => (o.campo === campo ? { campo, desc: !o.desc } : { campo, desc: campo === "presencas" || campo === "faltas" }));
   }
@@ -1515,13 +1521,12 @@ export default function Dashboard({ units, students, classes, attendance }) {
             ) : (
               <div className="flex flex-col">
                 {pessoaDetalhe.listaPresencas.map((p) => (
+                  <div key={p.id} style={{ borderColor: C.lineSoft }} className="border-b last:border-0 flex items-center gap-2">
                   <button
-                    key={p.id}
                     type="button"
                     disabled={!p.photoUrl}
                     onClick={() => p.photoUrl && setFotoAberta(p)}
-                    style={{ borderColor: C.lineSoft }}
-                    className="border-b last:border-0 py-2 text-sm text-left flex items-center gap-2 w-full"
+                    className="py-2 text-sm text-left flex items-center gap-2 flex-1 min-w-0"
                   >
                     {p.photoUrl ? (
                       <img src={p.photoUrl} alt="" className="w-10 h-10 rounded object-cover shrink-0" />
@@ -1539,12 +1544,41 @@ export default function Dashboard({ units, students, classes, attendance }) {
                         {p.retroativo ? " · lançada depois (retroativa)" : ""}
                         {p.photoUrl ? " · toque para ver a foto" : ""}
                       </div>
+                      {p.dataCorrigida && <MarcaDataCorrigida registro={p} />}
                     </div>
                   </button>
+                  {!p.deuAula && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const a = attendance.find((x) => x.id === p.id);
+                        if (a) setCorrigindo(a);
+                      }}
+                      style={{ background: C.bgRaised, borderColor: C.line, color: C.text }}
+                      className="border rounded-md px-2 py-1 text-xs font-medium shrink-0"
+                    >
+                      Mudar data
+                    </button>
+                  )}
+                  </div>
                 ))}
               </div>
             )}
           </div>
+        </div>
+      )}
+
+      {corrigindo && (
+        <div className="relative z-[70]">
+          <CorrigirDataModal
+            att={corrigindo}
+            classes={classes}
+            attendance={attendance}
+            students={students}
+            units={units}
+            por={{ tipo: "admin", nome: "admin" }}
+            onClose={() => setCorrigindo(null)}
+          />
         </div>
       )}
 

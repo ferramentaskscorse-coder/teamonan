@@ -159,6 +159,15 @@ disso: fechar o app/aba e abrir de novo (ou limpar dados do site no Chrome).
   (câmera ou galeria), localização obrigatória e carimbo, 1 por evento. NÃO conta para faltas nem frequência.
   Regras: `eventos` leitura para logados, escrita equipe; `eventoPresencas` create do aluno exige id certo,
   aprovado e prazo (`eventoNoPrazo`).
+- Corrigir data de presença (`src/CorrigirData.jsx`, desde 15/12/2026; caso: aluno marcou depois da meia-noite e a
+  presença caiu no dia seguinte, gerando falta para a turma toda): cartão `CorrigirDataCard` no fim da tela Presença
+  (admin) e na aba "Presença da turma" (professor) — escolhe pessoa e/ou dia, lista as presenças (hora marcada, aviso
+  "fora da grade") e "Mudar data" abre `CorrigirDataModal` (data certa, período, motivo obrigatório; sem data futura;
+  bloqueia se a pessoa já tem presença no dia+período). No Painel, a janela da pessoa também tem "Mudar data" (admin).
+  `moverPresenca`: recria a presença na aula da mesma unidade+professor na data/período certos (cria a aula se não
+  existir), grava `dataCorrigida {de, periodoDe, para, periodoPara, motivo, porTipo/Nome/Uid, em}` e apaga a aula
+  antiga se ficar vazia. Listas mostram "Data corrigida de ... por ...". `firestore.rules`: `classes` delete passou
+  de admin para equipe (isStaff), para o professor apagar a aula que ficou vazia.
 - 1 presença por pessoa (aluno ou professor) por dia + período, em qualquer professor/unidade (desde
   08/12/2026; antes era 1 por dia). Manhã e noite no mesmo dia pode. Aluno vê "Presença já confirmada"
   (com período, professor e unidade) em vez do botão; equipe vê pop-up ao tentar marcar outra aula no
