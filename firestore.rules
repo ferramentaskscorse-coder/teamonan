@@ -158,5 +158,33 @@ service cloud.firestore {
       allow delete: if isStaff();
       allow update: if isAdmin();
     }
+
+    // ---------- eventos (seminário, graduação...) ----------
+    // Equipe (admin e professor) cadastra; todo mundo logado vê.
+    match /eventos/{eventoId} {
+      allow read: if signedIn();
+      allow create, update, delete: if isStaff();
+    }
+
+    // Do dia do evento até 7 dias depois (Brasília, UTC-3), a partir de "AAAA-MM-DD".
+    function eventoNoPrazo(iso) {
+      let p = iso.split('-');
+      let inicio = timestamp.date(int(p[0]), int(p[1]), int(p[2])) + duration.value(3, 'h');
+      return request.time >= inicio && request.time < inicio + duration.value(192, 'h');
+    }
+
+    // Presença em evento: id = "<eventoId>_<studentId>" (1 por pessoa por evento;
+    // o aluno não consegue regravar, só criar). Não conta para faltas.
+    match /eventoPresencas/{presencaId} {
+      allow read: if isStaff() || (signedIn() && resource.data.get('studentUid', null) == request.auth.uid);
+      allow create: if isStaff()
+        || (signedIn()
+            && request.resource.data.get('studentUid', null) == request.auth.uid
+            && approvedSelf(request.resource.data.studentId)
+            && presencaId == request.resource.data.eventoId + '_' + request.resource.data.studentId
+            && eventoNoPrazo(get(/databases/$(database)/documents/eventos/$(request.resource.data.eventoId)).data.data));
+      allow delete: if isStaff();
+      allow update: if isAdmin();
+    }
   }
 }

@@ -1230,7 +1230,7 @@ function PeopleList({ units, students }) {
               {s.responsavelNome && (
                 <div style={{ color: C.brass }} className="text-xs truncate">
                   Responsável: {s.responsavelNome}
-                  {s.responsavelDocFoto ? " · documento do responsável anexado" : " · sem documento do responsável"}
+                  {s.responsavelDocFoto ? " · selfie do responsável anexada" : " · sem selfie do responsável"}
                 </div>
               )}
               <div style={{ color: s.termosAceitos ? C.oliveBright : C.textFaint }} className="text-xs truncate">

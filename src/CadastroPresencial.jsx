@@ -9,7 +9,7 @@ import { Select, FieldLabel, TermoAceite, FotoCampo, BlocoResponsavel, validarRe
 // ---------------------------------------------------------------------------
 // Cadastro presencial (admin e professor): os mesmos campos e a mesma
 // validação do autocadastro (data de nascimento, responsável se for menor,
-// foto segurando o documento, termo). Abre numa janela, a partir de um botão.
+// selfie, termo). Abre numa janela, a partir de um botão.
 // ---------------------------------------------------------------------------
 
 const EMPTY = { name: "", cpf: "", dataNascimento: "", unitId: "", periodo: "", grau: "", responsavelNome: "", responsavelDocTipo: "", responsavelDocNumero: "" };
@@ -186,9 +186,9 @@ export function CadastroPresencialModal({ units, onClose, onSaved }) {
         <FotoCampo
           value={docFoto}
           onChange={setDocFoto}
-          label="Foto da pessoa segurando um documento oficial com foto"
+          label="Tirar selfie da pessoa"
           trocarLabel="Trocar foto"
-          hint="Tire uma foto da pessoa segurando o documento oficial com foto (RG ou CNH) próximo ao rosto, com o rosto e o documento bem visíveis."
+          hint="Tire uma selfie da pessoa: só o rosto, de frente e bem iluminado. Não precisa mostrar documento."
           ilustracao
         />
         <TermoAceite checked={aceite} onChange={setAceite} />

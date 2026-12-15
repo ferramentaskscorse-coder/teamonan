@@ -228,38 +228,42 @@ export function TaxaBar({ taxa }) {
 }
 
 
-// Desenho de exemplo (só contorno): pessoa segurando o documento com foto
-// perto do rosto. Usado junto dos campos de foto com documento.
-export function IlustracaoDocumento({ size = 92 }) {
+// Desenho de exemplo (só contorno): pessoa tirando uma selfie, com o celular
+// na mão à frente do rosto. Usado junto dos campos de selfie do cadastro
+// (desde 15/12/2026 não se pede mais foto com documento).
+export function IlustracaoSelfie({ size = 92 }) {
   const traco = C.textDim;
   return (
-    <svg viewBox="0 0 120 100" width={size} height={(size * 100) / 120} role="img" aria-label="Exemplo: pessoa segurando o documento com foto ao lado do rosto" className="shrink-0">
+    <svg viewBox="0 0 120 100" width={size} height={(size * 100) / 120} role="img" aria-label="Exemplo: pessoa tirando uma selfie com o celular" className="shrink-0">
       <g fill="none" stroke={traco} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
         {/* cabeça e ombros */}
-        <circle cx="46" cy="36" r="16" />
-        <path d="M14 99 C14 74 28 62 46 62 C58 62 66 67 71 74" />
-        {/* rosto */}
-        <path d="M40 34 v1 M52 34 v1" />
-        <path d="M41 43 q5 4 10 0" />
-        {/* braço subindo até o documento */}
-        <path d="M71 74 Q79 70 84 60" />
+        <circle cx="42" cy="36" r="16" />
+        <path d="M10 99 C10 74 24 62 42 62 C54 62 62 67 67 74" />
+        {/* rosto sorrindo */}
+        <path d="M36 34 v1 M48 34 v1" />
+        <path d="M36 42 q6 5 12 0" />
+        {/* braço esticado até o celular */}
+        <path d="M67 74 Q80 66 88 54" />
       </g>
-      {/* documento */}
-      <g transform="rotate(-6 92 38)">
-        <rect x="70" y="22" width="44" height="30" rx="3" fill={C.bgRaised} stroke={C.brass} strokeWidth="2" />
-        <rect x="74" y="27" width="12" height="15" rx="1.5" fill="none" stroke={C.brass} strokeWidth="1.5" />
-        <circle cx="80" cy="32" r="2.6" fill="none" stroke={C.brass} strokeWidth="1.3" />
-        <path d="M76 40 q4 -4 8 0" fill="none" stroke={C.brass} strokeWidth="1.3" />
-        <path d="M90 29 h19 M90 34 h19 M90 39 h13 M75 47 h34" stroke={C.brass} strokeWidth="1.5" strokeLinecap="round" />
+      {/* celular */}
+      <g transform="rotate(10 95 38)">
+        <rect x="84" y="16" width="22" height="38" rx="4" fill={C.bgRaised} stroke={C.brass} strokeWidth="2" />
+        <circle cx="95" cy="21" r="1.6" fill={C.brass} />
+        <path d="M91 49 h8" stroke={C.brass} strokeWidth="1.5" strokeLinecap="round" />
       </g>
-      {/* mão segurando a borda do documento */}
-      <rect x="79" y="49" width="12" height="11" rx="4.5" fill={C.bgPanel} stroke={traco} strokeWidth="2" />
+      {/* mão segurando o celular */}
+      <rect x="82" y="48" width="12" height="11" rx="4.5" fill={C.bgPanel} stroke={traco} strokeWidth="2" />
+      {/* "flash" da câmera */}
+      <g stroke={C.brass} strokeWidth="1.5" strokeLinecap="round">
+        <path d="M72 18 l-5 -4 M74 10 l-2 -6 M80 8 v-6" />
+      </g>
     </svg>
   );
 }
 
 // Campo de foto reutilizável (câmera/galeria -> imagem comprimida em data URL).
-// Com "ilustracao", mostra o desenho de exemplo ao lado da explicação.
+// Com "ilustracao" (selfie), mostra o desenho de exemplo ao lado da explicação
+// e o botão abre direto a câmera frontal no celular.
 export function FotoCampo({ value, onChange, label, trocarLabel, hint, ilustracao }) {
   const [busy, setBusy] = useState(false);
   const [erro, setErro] = useState("");
@@ -269,7 +273,7 @@ export function FotoCampo({ value, onChange, label, trocarLabel, hint, ilustraca
     setBusy(true);
     setErro("");
     try {
-      onChange(await compressPhoto(file, 900, 0.7)); // documento precisa ficar legível
+      onChange(await compressPhoto(file, 720, 0.7));
     } catch (err) {
       setErro("Não consegui processar a foto. Tente de novo.");
     }
@@ -279,7 +283,7 @@ export function FotoCampo({ value, onChange, label, trocarLabel, hint, ilustraca
     <div className="flex flex-col gap-1.5">
       {(hint || ilustracao) && (
         <div className="flex items-center gap-3">
-          {ilustracao && <IlustracaoDocumento />}
+          {ilustracao && <IlustracaoSelfie />}
           {hint && (
             <div style={{ color: C.textFaint }} className="text-xs leading-relaxed">
               {hint}
@@ -293,7 +297,7 @@ export function FotoCampo({ value, onChange, label, trocarLabel, hint, ilustraca
       >
         {busy ? <Loader2 size={16} className="animate-spin" /> : <Camera size={16} />}
         {busy ? "Processando..." : value ? trocarLabel || "Trocar foto" : label}
-        <input type="file" accept="image/*" onChange={handle} className="hidden" disabled={busy} />
+        <input type="file" accept="image/*" {...(ilustracao ? { capture: "user" } : {})} onChange={handle} className="hidden" disabled={busy} />
       </label>
       {erro && (
         <div style={{ color: C.red }} className="text-xs">
@@ -314,8 +318,8 @@ export function BlocoResponsavel({ form, setField, dataNascimento, autorizacaoFo
         Menor de 18 anos{dataNascimento ? ` (${calcularIdade(dataNascimento)} anos)` : ""} — precisa do responsável
       </div>
       <div style={{ color: C.textDim }} className="text-xs leading-relaxed">
-        O responsável informa o <b>nome completo</b> e o <b>número do documento</b> (CPF ou CNH) e tira uma <b>foto dele mesmo segurando o
-        documento</b>. Esses três itens são obrigatórios. A autorização assinada em papel é opcional, só para quem já tem.
+        O responsável informa o <b>nome completo</b> e o <b>número do documento</b> (CPF ou CNH) e tira uma <b>selfie</b> (foto do
+        rosto dele, sem documento). Esses três itens são obrigatórios. A autorização assinada em papel é opcional, só para quem já tem.
       </div>
       <input
         value={form.responsavelNome}
@@ -346,10 +350,10 @@ export function BlocoResponsavel({ form, setField, dataNascimento, autorizacaoFo
       <FotoCampo
         value={docFoto}
         onChange={setDocFoto}
-        label="Foto do responsável segurando o documento"
-        trocarLabel="Trocar foto do responsável"
+        label="Tirar selfie do responsável"
+        trocarLabel="Tirar outra selfie do responsável"
         ilustracao
-        hint="O responsável tira uma foto segurando o documento oficial com foto (CPF ou CNH) próximo ao rosto, com o rosto e o documento bem visíveis."
+        hint="O responsável tira uma selfie: só o rosto, de frente e bem iluminado. Não precisa mostrar documento."
       />
       <FotoCampo value={autorizacaoFoto} onChange={setAutorizacaoFoto} label="Foto da autorização assinada (opcional)" trocarLabel="Trocar foto da autorização" />
     </div>
@@ -358,7 +362,7 @@ export function BlocoResponsavel({ form, setField, dataNascimento, autorizacaoFo
 
 export function validarResponsavel(form, docFoto, autorizacaoFoto) {
   if (!form.responsavelNome.trim() || !form.responsavelDocTipo || !form.responsavelDocNumero.trim() || !docFoto) {
-    return "Para menor de idade, preencha o nome do responsável, o tipo e número do documento e a foto dele segurando o documento.";
+    return "Para menor de idade, preencha o nome do responsável, o tipo e número do documento e a selfie dele.";
   }
   return "";
 }
@@ -428,10 +432,10 @@ function dataHoraTermo(s, campo = "termosAceitosEm") {
 export function faltandoParaAprovar(s) {
   const faltas = [];
   const menor = ehMenorDeIdade(s.dataNascimento) || !!s.responsavelNome;
-  if (!s.docFoto) faltas.push("foto da pessoa segurando o documento");
+  if (!s.docFoto) faltas.push("selfie da pessoa");
   if (menor) {
     if (!s.responsavelNome || !s.responsavelDocNumero) faltas.push("nome e documento do responsável");
-    if (!s.responsavelDocFoto) faltas.push("foto do responsável segurando o documento");
+    if (!s.responsavelDocFoto) faltas.push("selfie do responsável");
   }
   if (!s.termosAceitos) faltas.push("aceite do termo");
   return faltas;
@@ -479,8 +483,8 @@ export function DocumentosConferencia({ s, conferido, onConferido }) {
   return (
     <div style={{ background: C.bgRaised, borderColor: C.line }} className="border rounded-md p-3 flex flex-col gap-3">
       <div className="flex flex-wrap gap-3">
-        <Miniatura src={s.docFoto} titulo={menor ? "Foto do menor com documento" : "Foto com o documento"} onAbrir={setImagem} />
-        {menor && <Miniatura src={s.responsavelDocFoto} titulo="Responsável com o documento" onAbrir={setImagem} />}
+        <Miniatura src={s.docFoto} titulo={menor ? "Selfie do menor" : "Selfie"} onAbrir={setImagem} />
+        {menor && <Miniatura src={s.responsavelDocFoto} titulo="Selfie do responsável" onAbrir={setImagem} />}
         {menor && s.autorizacaoResponsavelFoto && <Miniatura src={s.autorizacaoResponsavelFoto} titulo="Autorização assinada" onAbrir={setImagem} />}
       </div>
 

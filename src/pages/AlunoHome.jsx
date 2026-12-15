@@ -1,8 +1,9 @@
 import { useState, useEffect } from "react";
 import { collection, onSnapshot, addDoc, updateDoc, deleteDoc, doc, setDoc, getDoc, query, where, serverTimestamp, writeBatch } from "firebase/firestore";
-import { Camera, Check, LogOut, Pencil, AlertTriangle, Loader2, Users, Clock, X, Home, CalendarDays, ClipboardList, MapPin, Image as ImageIcon } from "lucide-react";
+import { Camera, Check, LogOut, Pencil, AlertTriangle, Loader2, Users, Clock, X, Home, CalendarDays, ClipboardList, MapPin, Image as ImageIcon, Ticket } from "lucide-react";
 import { db, auth, logoutAny, setCpfIndex, getMyRole, getCpfIndexEntry, pedirEmailRecuperacao } from "../firebase";
 import { createStudent, approveStudent, rejectStudent, mergeStudents, NOME_MESTRE, professoresComMestre, nomeProfessor } from "../data";
+import { useEventos, EventoCheckInCard, EventosEquipe } from "../Eventos";
 import { periodoFixo, avisoPeriodoFixo, presencaAindaTravada, horaBrasilia, fmtHora, semAulaNaGrade, resumoGrade } from "../grade";
 import { C, PERIODS, GRAUS, tipoFromGrau, fmtDate, todayISO, grauEdicaoLiberada, calcularIdade, ehMenorDeIdade, compressPhoto, pegarLocalizacao, carimbarFoto, dataHoraBrasilia } from "../theme";
 import { Select, FieldLabel, Modal, TermoAceite, FotoCampo, BlocoResponsavel, validarResponsavel, DocumentosConferencia, faltandoParaAprovar, RecusaModal, JustificativaRetroativa, MarcaRetroativa, Navegacao, MenuCelular, ObservacaoGeral, SelecionarTodos, ConfirmarTodos, listaPresenca, FiltroLista, TagCadastro } from "../ui";
@@ -27,6 +28,9 @@ export default function AlunoHome({ onBack }) {
   useEffect(() => {
     getMyRole(uid).then(setRole);
   }, [uid]);
+
+  // eventos da equipe (aba Eventos)
+  const { eventos, presencas: presencasEventos } = useEventos(role !== undefined ? uid : null, isStaffUser);
 
   useEffect(() => {
     if (role === undefined) return;
@@ -101,6 +105,7 @@ export default function AlunoHome({ onBack }) {
           { key: "cadastros", label: "Cadastros", icon: ClipboardList, badge: pendentesCount },
         ]
       : []),
+    { key: "eventos", label: "Eventos", icon: Ticket },
     { key: "presencas", label: "Minhas presenças", icon: CalendarDays },
   ];
   const avisoFaltasAtual =
@@ -181,6 +186,20 @@ export default function AlunoHome({ onBack }) {
               Seu cadastro está aguardando aprovação de um professor ou da equipe. Assim que for aprovado, você já pode
               marcar presença.
             </div>
+          </>
+        ) : aba === "eventos" ? (
+          <>
+            <EventoCheckInCard
+              me={me}
+              units={units}
+              eventos={eventos}
+              presencas={presencasEventos}
+              precisaAutorizarLocal={precisaAutorizarLocal}
+              onPedirAutorizacao={() => setPedirLocal(true)}
+            />
+            {professorEquipe && (
+              <EventosEquipe units={units} students={students} eventos={eventos} presencas={presencasEventos} criadoPorTipo="professor" criadoPorNome={me.name} />
+            )}
           </>
         ) : aba === "presencas" ? (
           <MinhasPresencas me={me} units={units} students={students} classes={classes} attendance={attendance} />
@@ -299,7 +318,7 @@ function CompleteCadastro({ units, onLogout, recusa }) {
       return;
     }
     if (!docFoto) {
-      setError("Anexe uma foto sua segurando um documento oficial com foto (RG ou CNH).");
+      setError("Tire uma selfie (foto do seu rosto).");
       return;
     }
     if (!aceite) {
@@ -441,7 +460,7 @@ function CompleteCadastro({ units, onLogout, recusa }) {
           />
         </div>
 
-        <FotoCampo value={docFoto} onChange={setDocFoto} label="Foto sua segurando um documento oficial com foto" trocarLabel="Trocar foto" hint="Tire uma foto segurando seu documento oficial com foto (RG ou CNH) próximo ao rosto, com o rosto e o documento bem visíveis." ilustracao />
+        <FotoCampo value={docFoto} onChange={setDocFoto} label="Tirar selfie" trocarLabel="Tirar outra selfie" hint="Tire uma selfie: só o seu rosto, de frente, bem iluminado, sem óculos escuros ou boné. Não precisa mostrar documento." ilustracao />
         <TermoAceite checked={aceite} onChange={setAceite} />
 
         {error && (
