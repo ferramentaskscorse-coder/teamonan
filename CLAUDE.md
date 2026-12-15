@@ -40,6 +40,8 @@ disso: fechar o app/aba e abrir de novo (ou limpar dados do site no Chrome).
   autorizacaoResponsavelFoto, docFoto, termosAceitos, termosAceitosEm, uid. Só equipe ou o dono leem.
 - `cpfIndex/{cpf}`: get público, list proibido.
 - `recusas/{uid}`: motivo da última recusa (motivo, recusadoPorTipo/Nome/Unidade, nomeCadastro, recusadoEm).
+- `eventos` (`{nome, data, unitId ("" = outro local), localOutro, criadoPor*}`) e `eventoPresencas`
+  (id `<eventoId>_<studentId>`; `{eventoId, studentId, studentUid, photoUrl, fotoOrigem, localizacao}`).
 - `attendance` (com `studentUid`), `classes` (`{unitId, period, teacherId, date}`; a aula só existe
   depois da primeira presença), `units`, `grauHistorico` (só staff), `roles`.
 - Fotos são data URLs comprimidas dentro dos documentos (sem Storage).
@@ -47,10 +49,12 @@ disso: fechar o app/aba e abrir de novo (ou limpar dados do site no Chrome).
   pela equipe entra `"aprovado"`.
 
 ## Regras de negócio já decididas
-- Todo mundo (inclusive menor) anexa foto segurando documento oficial com foto próximo ao rosto
-  (texto + desenho de exemplo `IlustracaoDocumento` em `src/ui.jsx`, via `FotoCampo ilustracao`).
+- Todo mundo (inclusive menor) anexa uma SELFIE (só o rosto, sem documento; desde 15/12/2026, pelo medo de
+  vazamento de dados). Texto + desenho de exemplo `IlustracaoSelfie` em `src/ui.jsx`, via `FotoCampo ilustracao`
+  (que também abre a câmera frontal). Os campos continuam `docFoto`/`responsavelDocFoto` (cadastros antigos
+  ainda têm a foto com documento guardada).
 - Menor (<18): ao informar a data de nascimento abrem nome do responsável, tipo (CPF/CNH) e número do
-  documento, e foto do responsável segurando o documento. Foto da autorização assinada é opcional.
+  documento, e selfie do responsável. Foto da autorização assinada é opcional.
 - Botões de cadastro ficam desabilitados até tudo obrigatório estar preenchido.
 - Tela de aprovação (admin e professor): miniaturas ampliáveis, dados, termo (ler termo) e caixinha
   "Conferi..." que libera o Aprovar; sem foto/termo não dá para aprovar. Mesma conferência no lápis
@@ -136,6 +140,13 @@ disso: fechar o app/aba e abrir de novo (ou limpar dados do site no Chrome).
   ("Autorizo" grava e já pede a permissão do celular; "Agora não" fecha) e não marca presença do dia sem
   autorizar. Equipe vê "Localização autorizada em ..." na conferência (`DocumentosConferencia`) e na lista
   de Alunos e Professores. Não bloqueia aprovação.
+- Eventos (`src/Eventos.jsx`, desde 15/12/2026): aba "Eventos" no admin (`EventosAdmin`) e para aluno/professor.
+  Admin e professor com acesso de equipe cadastram (nome, data, local = unidade ou "Outro local" com texto) e veem
+  quem participou (foto, hora, mapa; admin pode remover presença; evento sem presença pode ser apagado). Aluno e
+  professor marcam a própria presença (`EventoCheckInCard`) do dia do evento até 7 dias depois, com foto
+  (câmera ou galeria), localização obrigatória e carimbo, 1 por evento. NÃO conta para faltas nem frequência.
+  Regras: `eventos` leitura para logados, escrita equipe; `eventoPresencas` create do aluno exige id certo,
+  aprovado e prazo (`eventoNoPrazo`).
 - 1 presença por pessoa (aluno ou professor) por dia + período, em qualquer professor/unidade (desde
   08/12/2026; antes era 1 por dia). Manhã e noite no mesmo dia pode. Aluno vê "Presença já confirmada"
   (com período, professor e unidade) em vez do botão; equipe vê pop-up ao tentar marcar outra aula no

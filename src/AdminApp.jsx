@@ -1,6 +1,6 @@
 import { useState, useEffect, useMemo } from "react";
 import { collection, onSnapshot } from "firebase/firestore";
-import { LogOut, CalendarCheck, BarChart3, ClipboardList, Loader2, RefreshCw } from "lucide-react";
+import { LogOut, CalendarCheck, BarChart3, ClipboardList, Loader2, RefreshCw, Ticket } from "lucide-react";
 import { onAuthStateChanged } from "firebase/auth";
 import { db, auth, getMyRole, logoutAny } from "./firebase";
 import { mergeStudents } from "./data";
@@ -11,6 +11,7 @@ import Login from "./pages/Login";
 import Presenca from "./pages/Presenca";
 import Dashboard from "./pages/Dashboard";
 import Cadastros from "./pages/Cadastros";
+import { EventosAdmin } from "./Eventos";
 
 function watch(name, setter) {
   return onSnapshot(
@@ -69,6 +70,7 @@ export default function AdminApp({ onBack }) {
 
   const itensMenu = [
     { key: "presenca", label: "Presença", icon: CalendarCheck },
+    { key: "eventos", label: "Eventos", icon: Ticket },
     { key: "dashboard", label: "Painel", icon: BarChart3 },
     { key: "cadastros", label: "Cadastros", icon: ClipboardList, badge: students.filter((s) => s.status === "pendente").length },
   ];
@@ -120,6 +122,7 @@ export default function AdminApp({ onBack }) {
 
       <div className="flex-1 p-4 sm:p-6">
         {page === "presenca" && <Presenca units={units} students={students} classes={classes} attendance={attendance} />}
+        {page === "eventos" && <EventosAdmin units={units} students={students} />}
         {page === "dashboard" && <Dashboard units={units} students={students} classes={classes} attendance={attendance} />}
         {page === "cadastros" && <Cadastros units={units} students={students} roles={roles} classes={classes} />}
       </div>

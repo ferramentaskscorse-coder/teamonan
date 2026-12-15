@@ -98,7 +98,7 @@ export default function AlunoAuth({ onBack }) {
     // bloqueia por idade aqui, só no "Criar cadastro" (onde ninguém colheu
     // autorização nenhuma).
     if (!claimDocFoto) {
-      setError("Anexe uma foto sua segurando um documento oficial com foto (RG ou CNH).");
+      setError("Tire uma selfie (foto do seu rosto).");
       return;
     }
     if (claimSenha.length < 6) {
@@ -222,7 +222,7 @@ export default function AlunoAuth({ onBack }) {
       }
     }
     if (!docFoto) {
-      setError("Anexe uma foto sua segurando um documento oficial com foto (RG ou CNH).");
+      setError("Tire uma selfie (foto do seu rosto).");
       return;
     }
     if (!signupAceite) {
@@ -463,7 +463,7 @@ export default function AlunoAuth({ onBack }) {
               </div>
             </div>
             {claimDataNascimento && (
-              <FotoCampo value={claimDocFoto} onChange={setClaimDocFoto} label="Foto sua segurando um documento oficial com foto" trocarLabel="Trocar foto" hint="Tire uma foto segurando seu documento oficial com foto (RG ou CNH) próximo ao rosto, com o rosto e o documento bem visíveis." ilustracao />
+              <FotoCampo value={claimDocFoto} onChange={setClaimDocFoto} label="Tirar selfie" trocarLabel="Tirar outra selfie" hint="Tire uma selfie: só o seu rosto, de frente, bem iluminado, sem óculos escuros ou boné. Não precisa mostrar documento." ilustracao />
             )}
             {claimMenor && (
               <div style={{ color: C.textFaint }} className="text-xs leading-relaxed">
@@ -587,7 +587,7 @@ export default function AlunoAuth({ onBack }) {
                     Vamos mandar um link de confirmação para esse e-mail. Clique nele para poder recuperar a senha depois.
                   </div>
                 </div>
-                <FotoCampo value={docFoto} onChange={setDocFoto} label="Foto sua segurando um documento oficial com foto" trocarLabel="Trocar foto" hint="Tire uma foto segurando seu documento oficial com foto (RG ou CNH) próximo ao rosto, com o rosto e o documento bem visíveis." ilustracao />
+                <FotoCampo value={docFoto} onChange={setDocFoto} label="Tirar selfie" trocarLabel="Tirar outra selfie" hint="Tire uma selfie: só o seu rosto, de frente, bem iluminado, sem óculos escuros ou boné. Não precisa mostrar documento." ilustracao />
                 <TermoAceite checked={signupAceite} onChange={setSignupAceite} />
                 {error && (
                   <div style={{ color: C.red }} className="text-xs">
