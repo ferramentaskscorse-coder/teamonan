@@ -3,6 +3,7 @@ import { C, GRAUS, PERIODS, fmtDate, todayISO, somarDias, FUSO, linkMapa } from 
 import { professoresComMestre, MESTRE } from "../data";
 import { Select, EmptyState, StatCard, SectionTitle, TaxaBar } from "../ui";
 import { avisoFaltas, contarFaltas, limitesFaltas, FALTAS_INICIO } from "../faltas";
+import { semAulaNaGrade } from "../grade";
 
 const MESES = ["Jan", "Fev", "Mar", "Abr", "Mai", "Jun", "Jul", "Ago", "Set", "Out", "Nov", "Dez"];
 
@@ -494,6 +495,7 @@ export default function Dashboard({ units, students, classes, attendance }) {
   // 02/12/2026, sem presença dela em nenhuma aula do dia (professor: dar aula também
   // conta como presente); hoje não conta. Unidade/período do filtro = os do cadastro.
   const [ordemPessoas, setOrdemPessoas] = useState({ campo: "name", desc: false });
+  const [pessoaDetalhe, setPessoaDetalhe] = useState(null);
   const pessoasResumo = useMemo(() => {
     const linhas = students
       .filter(
@@ -506,8 +508,14 @@ export default function Dashboard({ units, students, classes, attendance }) {
       )
       .map((s) => {
         const ehProf = s.tipo === "professor";
+        const nomeUnidade = (id) => units.find((u) => u.id === id)?.name || "—";
+        const nomeProf = (id) => professores.find((p) => p.id === id)?.name || "—";
         const minhas = attendance.filter((a) => a.studentId === s.id && naData(classById.get(a.classId)?.date || ""));
-        let presencas = minhas.length;
+        // lista detalhada (para a janela ao clicar no nome)
+        const listaPresencas = minhas.map((a) => {
+          const c = classById.get(a.classId);
+          return { id: a.id, date: c.date, period: c.period, unitName: nomeUnidade(c.unitId), teacherName: nomeProf(c.teacherId), retroativo: !!a.retroativo, deuAula: false };
+        });
         const presente = new Set(diasTodos(s.id));
         if (ehProf) {
           // aula dada também é presença dele (1 por dia + período, sem contar de novo se ele já marcou)
@@ -518,20 +526,43 @@ export default function Dashboard({ units, students, classes, attendance }) {
             const k = `${c.date}|${c.period}`;
             if (naData(c.date) && !marcados.has(k)) {
               marcados.add(k);
-              presencas++;
+              listaPresencas.push({ id: `aula-${c.id}`, date: c.date, period: c.period, unitName: nomeUnidade(c.unitId), teacherName: "—", deuAula: true });
             }
           }
         }
-        let faltas = 0;
+        const presencas = listaPresencas.length;
+        // faltas: dias com aula na unidade + período do cadastro sem presença no dia.
+        // Guarda as aulas que fizeram o dia contar (professor e quantos marcaram),
+        // para conferir se aquela aula existiu de verdade.
+        const listaFaltas = [];
         if (s.unitId && s.periodo) {
-          const dias = new Set(
-            classes
-              .filter((c) => c.unitId === s.unitId && c.period === s.periodo && c.date >= FALTAS_INICIO && c.date < hoje && naData(c.date))
-              .map((c) => c.date)
-          );
-          for (const d of dias) if (!presente.has(d)) faltas++;
+          const porDia = new Map();
+          for (const c of classes) {
+            if (c.unitId === s.unitId && c.period === s.periodo && c.date >= FALTAS_INICIO && c.date < hoje && naData(c.date)) {
+              (porDia.get(c.date) || porDia.set(c.date, []).get(c.date)).push(c);
+            }
+          }
+          for (const [d, aulas] of porDia) {
+            if (presente.has(d)) continue;
+            listaFaltas.push({
+              date: d,
+              unitName: nomeUnidade(s.unitId),
+              period: s.periodo,
+              foraDaGrade: semAulaNaGrade(nomeUnidade(s.unitId), d, s.periodo),
+              aulas: aulas.map((c) => ({
+                id: c.id,
+                teacherName: nomeProf(c.teacherId),
+                presentes: attendance.filter((a) => a.classId === c.id).length,
+              })),
+            });
+          }
         }
+        listaPresencas.sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : 0));
+        listaFaltas.sort((a, b) => (a.date < b.date ? 1 : -1));
+        const faltas = listaFaltas.length;
         return {
+          listaPresencas,
+          listaFaltas,
           id: s.id,
           name: s.name || "",
           tipo: ehProf ? "Professor" : "Aluno",
@@ -705,8 +736,10 @@ export default function Dashboard({ units, students, classes, attendance }) {
                   <tbody>
                     {pessoasResumo.map((r) => (
                       <tr key={r.id} style={{ borderColor: C.lineSoft }} className="border-b last:border-0">
-                        <td style={{ color: C.text, background: C.bgPanel }} className="px-4 py-2 min-w-[150px] max-w-[180px] sticky left-0">
-                          {r.name}
+                        <td style={{ background: C.bgPanel }} className="px-4 py-2 min-w-[150px] max-w-[180px] sticky left-0">
+                          <button onClick={() => setPessoaDetalhe(r)} style={{ color: C.text }} className="text-left underline decoration-dotted underline-offset-4 hover:opacity-80">
+                            {r.name}
+                          </button>
                         </td>
                         <td style={{ color: r.tipo === "Professor" ? C.brass : C.textDim }} className="px-4 py-2 whitespace-nowrap">
                           {r.tipo}
@@ -728,7 +761,7 @@ export default function Dashboard({ units, students, classes, attendance }) {
               )}
             </div>
             <div style={{ color: C.textFaint }} className="text-xs mt-1.5">
-              {pessoasResumo.length} pessoa(s). Presenças = todas as presenças marcadas, em qualquer unidade e período (para professor, aula dada também conta). Faltas = dias com aula na
+              {pessoasResumo.length} pessoa(s). Toque no nome para ver as presenças e faltas da pessoa. Presenças = todas as presenças marcadas, em qualquer unidade e período (para professor, aula dada também conta). Faltas = dias com aula na
               unidade e no período do cadastro sem presença em nenhuma aula do dia (desde 02/12/2026; hoje não conta; professor que deu aula conta
               como presente). Toque no título de uma coluna para ordenar.
             </div>
@@ -1291,6 +1324,108 @@ export default function Dashboard({ units, students, classes, attendance }) {
                 </div>
               ))}
             </div>
+          </div>
+        </div>
+      )}
+
+      {pessoaDetalhe && (
+        <div onClick={() => setPessoaDetalhe(null)} style={{ background: "rgba(0,0,0,0.75)" }} className="fixed inset-0 z-50 flex items-start justify-center p-4 overflow-y-auto">
+          <div onClick={(e) => e.stopPropagation()} style={{ background: C.bgPanel, borderColor: C.line }} className="border rounded-md w-full max-w-xl p-4 my-4 flex flex-col gap-3">
+            <div className="flex items-start justify-between gap-2">
+              <div>
+                <div style={{ color: C.text }} className="font-semibold">
+                  {pessoaDetalhe.name}
+                </div>
+                <div style={{ color: C.textDim }} className="text-xs">
+                  {pessoaDetalhe.tipo} · cadastro: {pessoaDetalhe.unitName}
+                  {pessoaDetalhe.periodo ? ` · ${pessoaDetalhe.periodo}` : " · sem período"}
+                </div>
+              </div>
+              <button onClick={() => setPessoaDetalhe(null)} style={{ color: C.textDim }} className="text-xs underline underline-offset-2 shrink-0">
+                Fechar
+              </button>
+            </div>
+            <div className="grid grid-cols-2 gap-2">
+              <div style={{ background: C.bgRaised }} className="rounded-md p-3">
+                <div style={{ color: C.textFaint }} className="text-xs">
+                  Presenças
+                </div>
+                <div style={{ color: C.oliveBright }} className="text-xl font-bold tabular-nums">
+                  {pessoaDetalhe.presencas}
+                </div>
+              </div>
+              <div style={{ background: C.bgRaised }} className="rounded-md p-3">
+                <div style={{ color: C.textFaint }} className="text-xs">
+                  Faltas
+                </div>
+                <div style={{ color: pessoaDetalhe.faltas ? C.red : C.textFaint }} className="text-xl font-bold tabular-nums">
+                  {pessoaDetalhe.faltas}
+                </div>
+              </div>
+            </div>
+            <div style={{ color: C.textFaint }} className="text-xs">
+              Recorte: {rotuloData}. Faltas contam desde {fmtDate(FALTAS_INICIO)}, só dias com aula na unidade e período do cadastro.
+            </div>
+
+            <div style={{ color: C.text }} className="font-semibold text-sm mt-1">
+              Faltas ({pessoaDetalhe.listaFaltas.length})
+            </div>
+            {pessoaDetalhe.listaFaltas.length === 0 ? (
+              <div style={{ color: C.textFaint }} className="text-xs">
+                Nenhuma falta.
+              </div>
+            ) : (
+              <div className="flex flex-col">
+                {pessoaDetalhe.listaFaltas.map((f) => (
+                  <div key={f.date} style={{ borderColor: C.lineSoft }} className="border-b last:border-0 py-2 text-sm">
+                    <div style={{ color: C.red }} className="font-medium">
+                      {fmtDate(f.date)} · {f.unitName} · {f.period}
+                    </div>
+                    <div style={{ color: C.textFaint }} className="text-xs">
+                      Aula que gerou a falta:{" "}
+                      {f.aulas.map((a, i) => (
+                        <span key={a.id}>
+                          {i > 0 ? "; " : ""}professor {a.teacherName} ({a.presentes} presença{a.presentes === 1 ? "" : "s"})
+                        </span>
+                      ))}
+                    </div>
+                    {f.aulas.every((x) => x.presentes === 0) && (
+                      <div style={{ color: C.brass }} className="text-xs">
+                        Atenção: essa aula está sem nenhuma presença marcada (pode ter sobrado depois de desmarcar alguém) e mesmo assim conta como dia de aula.
+                      </div>
+                    )}
+                    {f.foraDaGrade && (
+                      <div style={{ color: C.brass }} className="text-xs">
+                        Atenção: pela grade não tem aula de {f.unitName} nesse dia e período. Confira se essa aula foi lançada na unidade ou período errado.
+                      </div>
+                    )}
+                  </div>
+                ))}
+              </div>
+            )}
+
+            <div style={{ color: C.text }} className="font-semibold text-sm mt-1">
+              Presenças ({pessoaDetalhe.listaPresencas.length})
+            </div>
+            {pessoaDetalhe.listaPresencas.length === 0 ? (
+              <div style={{ color: C.textFaint }} className="text-xs">
+                Nenhuma presença.
+              </div>
+            ) : (
+              <div className="flex flex-col">
+                {pessoaDetalhe.listaPresencas.map((p) => (
+                  <div key={p.id} style={{ borderColor: C.lineSoft }} className="border-b last:border-0 py-2 text-sm">
+                    <div style={{ color: C.oliveBright }} className="font-medium">
+                      {fmtDate(p.date)} · {p.unitName} · {p.period}
+                    </div>
+                    <div style={{ color: C.textFaint }} className="text-xs">
+                      {p.deuAula ? "Deu aula" : `Professor ${p.teacherName}`}
+                      {p.retroativo ? " · lançada depois (retroativa)" : ""}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
           </div>
         </div>
       )}
