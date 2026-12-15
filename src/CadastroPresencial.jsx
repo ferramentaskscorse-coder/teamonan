@@ -3,7 +3,7 @@ import { doc, setDoc, serverTimestamp } from "firebase/firestore";
 import { Mic, X, Loader2 } from "lucide-react";
 import { db, getCpfIndexEntry } from "./firebase";
 import { createStudent } from "./data";
-import { C, PERIODS, GRAUS, tipoFromGrau, ehMenorDeIdade } from "./theme";
+import { C, PERIODS, GRAUS, tipoFromGrau, ehMenorDeIdade, localizarCadastro, msgErroLocalizacaoCadastro } from "./theme";
 import { Select, FieldLabel, TermoAceite, FotoCampo, BlocoResponsavel, validarResponsavel } from "./ui";
 
 // ---------------------------------------------------------------------------
@@ -72,6 +72,15 @@ export function CadastroPresencialModal({ units, onClose, onSaved }) {
     if (busy || !completo) return;
     setError("");
     setBusy(true);
+    // data, hora e localização do aceite do termo (aparelho de quem está cadastrando)
+    let localCadastro;
+    try {
+      localCadastro = await localizarCadastro([docFoto, menorDeIdade ? respDocFoto : null]);
+    } catch (err) {
+      setError(msgErroLocalizacaoCadastro(err));
+      setBusy(false);
+      return;
+    }
     try {
       if (cpfDigitos) {
         // não deixa cadastrar o mesmo CPF duas vezes (isso quebraria o login de quem já tem)
@@ -92,18 +101,19 @@ export function CadastroPresencialModal({ units, onClose, onSaved }) {
         grau: form.grau || "",
         // cadastro feito pela equipe, com a pessoa presente, já entra aprovado
         status: "aprovado",
-        docFoto,
+        docFoto: localCadastro.fotos[0],
         termosAceitos: true,
         termosAceitosEm: serverTimestamp(),
         // o termo inclui a cláusula 8 (localização na marcação de presença)
         localizacaoAceita: true,
         localizacaoAceitaEm: serverTimestamp(),
+        termoLocalizacao: localCadastro.loc,
       };
       if (menorDeIdade) {
         payload.responsavelNome = form.responsavelNome.trim();
         payload.responsavelDocTipo = form.responsavelDocTipo;
         payload.responsavelDocNumero = form.responsavelDocNumero.trim();
-        payload.responsavelDocFoto = respDocFoto;
+        payload.responsavelDocFoto = localCadastro.fotos[1];
         payload.autorizacaoResponsavelFoto = autorizacaoFoto || null;
       }
       const newId = await createStudent(payload);

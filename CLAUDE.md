@@ -138,11 +138,16 @@ disso: fechar o app/aba e abrir de novo (ou limpar dados do site no Chrome).
   `localizacao {lat,lng,precisao}`. Retroativa do professor: sem localização. Painel (histórico e fotos)
   mostra a origem e "ver no mapa". Sem mudança em `firestore.rules` (não restringem campos). Termo (`TERMO_TEXTO`) tem a cláusula 8 sobre a localização.
   Autorização da localização: `studentsPrivate.localizacaoAceita`/`localizacaoAceitaEm` (gravados junto com o
-  termo no cadastro, concluir cadastro e cadastro presencial; o "assumir cadastro antigo" não grava porque a regra
-  limita os campos). Quem não tem vê o pop-up `AutorizacaoLocalizacaoModal` (AlunoHome) a cada acesso
+  termo em todos os cadastros, inclusive no "assumir cadastro antigo"). Quem não tem vê o pop-up `AutorizacaoLocalizacaoModal` (AlunoHome) a cada acesso
   ("Autorizo" grava e já pede a permissão do celular; "Agora não" fecha) e não marca presença do dia sem
   autorizar. Equipe vê "Localização autorizada em ..." na conferência (`DocumentosConferencia`) e na lista
   de Alunos e Professores. Não bloqueia aprovação.
+  Primeiro cadastro (autocadastro, "Concluir cadastro" da tela inicial, assumir cadastro antigo e cadastro
+  presencial; desde 15/12/2026): ao enviar, `localizarCadastro` (theme.js) pega a localização (obrigatória;
+  erro → `msgErroLocalizacaoCadastro`) e carimba as selfies (pessoa e responsável) com "Cadastro: data hora" +
+  lat/lng. Grava `studentsPrivate.termoLocalizacao {lat,lng,precisao}` junto com `termosAceitosEm`; a
+  conferência mostra "Local do aceite do termo: ver no mapa". `firestore.rules`: o "assumir cadastro antigo"
+  passou a aceitar `localizacaoAceita`, `localizacaoAceitaEm` e `termoLocalizacao`.
 - Eventos (`src/Eventos.jsx`, desde 15/12/2026): aba "Eventos" no admin (`EventosAdmin`) e para aluno/professor.
   Admin e professor com acesso de equipe cadastram (nome, data, local = unidade ou "Outro local" com texto) e veem
   quem participou (foto, hora, mapa; admin pode remover presença; evento sem presença pode ser apagado). Aluno e

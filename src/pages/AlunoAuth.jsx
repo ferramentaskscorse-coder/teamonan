@@ -2,7 +2,7 @@ import { useState, useEffect } from "react";
 import { collection, onSnapshot, serverTimestamp } from "firebase/firestore";
 import { signUpAluno, loginAluno, setCpfIndex, requestPasswordReset, cpfToEmail, getCpfIndexEntry, claimExistingStudent, pedirEmailRecuperacao, db } from "../firebase";
 import { createStudent } from "../data";
-import { C, PERIODS, GRAUS, tipoFromGrau, ehMenorDeIdade } from "../theme";
+import { C, PERIODS, GRAUS, tipoFromGrau, ehMenorDeIdade, localizarCadastro, msgErroLocalizacaoCadastro } from "../theme";
 import { Select, FieldLabel, TermoAceite, FotoCampo, BlocoResponsavel, validarResponsavel } from "../ui";
 import logo from "../assets/logo.jpg";
 
@@ -114,8 +114,16 @@ export default function AlunoAuth({ onBack }) {
       return;
     }
     setBusy(true);
+    let localCadastro;
     try {
-      await claimExistingStudent(claimStudentId, claimCpf, claimSenha, claimEmail.trim() || null, claimDataNascimento, claimDocFoto);
+      localCadastro = await localizarCadastro([claimDocFoto]);
+    } catch (err) {
+      setError(msgErroLocalizacaoCadastro(err));
+      setBusy(false);
+      return;
+    }
+    try {
+      await claimExistingStudent(claimStudentId, claimCpf, claimSenha, claimEmail.trim() || null, claimDataNascimento, localCadastro.fotos[0], localCadastro.loc);
     } catch (err) {
       if (err.code === "auth/email-already-in-use") {
         setError('Esse CPF ainda tem um login antigo. Tente "Entrar" com a sua senha; se não lembrar, peça para a equipe apagar o login antigo e tente de novo.');
@@ -231,6 +239,15 @@ export default function AlunoAuth({ onBack }) {
     }
 
     setBusy(true);
+    // data, hora e localização do aceite do termo (localização obrigatória)
+    let localCadastro;
+    try {
+      localCadastro = await localizarCadastro([docFoto, menorDeIdade ? respDocFoto : null]);
+    } catch (err) {
+      setError(msgErroLocalizacaoCadastro(err));
+      setBusy(false);
+      return;
+    }
     try {
       // Antes de criar qualquer conta: esse CPF já existe no sistema?
       const entry = await getCpfIndexEntry(signupCpf);
@@ -268,13 +285,13 @@ export default function AlunoAuth({ onBack }) {
         grau: grau || "",
         uid,
         status: "pendente",
-        docFoto,
+        docFoto: localCadastro.fotos[0],
         ...(menorDeIdade
           ? {
               responsavelNome: respForm.responsavelNome.trim(),
               responsavelDocTipo: respForm.responsavelDocTipo,
               responsavelDocNumero: respForm.responsavelDocNumero.trim(),
-              responsavelDocFoto: respDocFoto,
+              responsavelDocFoto: localCadastro.fotos[1],
               autorizacaoResponsavelFoto: autorizacaoFoto || null,
             }
           : {}),
@@ -283,6 +300,7 @@ export default function AlunoAuth({ onBack }) {
         // o termo inclui a cláusula 8 (localização na marcação de presença)
         localizacaoAceita: true,
         localizacaoAceitaEm: serverTimestamp(),
+        termoLocalizacao: localCadastro.loc,
       });
 
       // Índice CPF -> e-mail (usado só para login/recuperação de senha). Se

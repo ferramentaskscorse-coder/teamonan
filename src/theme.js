@@ -201,3 +201,19 @@ export function carimbarFoto(dataUrl, linhas) {
     img.src = dataUrl;
   });
 }
+
+// ---------- primeiro cadastro: data, hora e localização do aceite ----------
+// Pega a localização (obrigatória) e carimba as selfies com data/hora e local.
+// Lança o erro de pegarLocalizacao ({code}) se não conseguir.
+export async function localizarCadastro(fotos) {
+  const loc = await pegarLocalizacao();
+  const linhas = [`Cadastro: ${dataHoraBrasilia()} (Brasília)`, `Local: ${loc.lat}, ${loc.lng} (±${loc.precisao} m)`];
+  const carimbadas = await Promise.all(fotos.map((f) => (f ? carimbarFoto(f, linhas).catch(() => f) : f)));
+  return { loc, fotos: carimbadas };
+}
+
+export function msgErroLocalizacaoCadastro(err) {
+  return err?.code === 1
+    ? "Para concluir o cadastro, permita o acesso à localização. Android (Chrome): toque no cadeado ao lado do endereço do site → Permissões → Localização → Permitir. iPhone: Ajustes → Privacidade → Serviços de Localização (ligado) → Safari (ou Chrome) → \"Ao Usar o App\". Depois toque em enviar de novo."
+    : "Não consegui pegar sua localização. Ligue a localização (GPS) do celular e tente de novo.";
+}

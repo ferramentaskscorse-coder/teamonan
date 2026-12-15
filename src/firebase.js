@@ -127,7 +127,7 @@ export async function pedirEmailRecuperacao(user, email, cpf) {
 // "Concluir cadastro" — para quem já tem um registro em students (feito
 // manualmente pela equipe) mas nunca criou login. Cria a conta, vincula o
 // uid ao cadastro já existente (em vez de criar um novo) e atualiza o índice.
-export async function claimExistingStudent(studentId, cpf, senha, recoveryEmail, dataNascimento, docFoto) {
+export async function claimExistingStudent(studentId, cpf, senha, recoveryEmail, dataNascimento, docFoto, termoLocalizacao) {
   const cred = await signUpAluno(cpf, senha);
   const uid = cred.user.uid;
   const authEmail = cpfToEmail(cpf);
@@ -136,7 +136,17 @@ export async function claimExistingStudent(studentId, cpf, senha, recoveryEmail,
     batch.update(doc(db, "students", studentId), { uid });
     batch.set(
       doc(db, "studentsPrivate", studentId),
-      { uid, dataNascimento: dataNascimento || "", termosAceitos: true, termosAceitosEm: serverTimestamp(), ...(docFoto ? { docFoto } : {}) },
+      {
+        uid,
+        dataNascimento: dataNascimento || "",
+        termosAceitos: true,
+        termosAceitosEm: serverTimestamp(),
+        // o termo inclui a cláusula 8 (localização) e registra onde foi aceito
+        localizacaoAceita: true,
+        localizacaoAceitaEm: serverTimestamp(),
+        ...(termoLocalizacao ? { termoLocalizacao } : {}),
+        ...(docFoto ? { docFoto } : {}),
+      },
       { merge: true }
     );
     await batch.commit();
