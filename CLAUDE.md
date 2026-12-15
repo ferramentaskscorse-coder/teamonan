@@ -79,6 +79,9 @@ disso: fechar o app/aba e abrir de novo (ou limpar dados do site no Chrome).
   1 por dia+período); Faltas = dias com aula na unidade+período do cadastro desde 02/12/2026 sem presença
   no dia (professor que deu aula = presente; hoje não conta; sem zerar no grau). Respeita data, unidade e
   período (do cadastro), aluno e professor do filtro.
+  Tocar no nome abre a janela da pessoa (`pessoaDetalhe`): tipo, unidade/período do cadastro, totais, lista de
+  faltas (data, unidade, período, aula que gerou a falta com professor e nº de presenças; avisos "fora da grade"
+  e "aula sem nenhuma presença") e lista de presenças (data, unidade, período, professor ou "Deu aula").
   Aba do admin chama "Painel" (o arquivo continua `Dashboard.jsx`). Filtro de data: "Todas as datas",
   "Selecionar mês" ou "Selecionar dia" (abre o campo de mês/dia logo abaixo).
   "Frequência — <recorte>": rosca única sem legenda (1 fatia por unidade, do tamanho das presenças
