@@ -81,7 +81,11 @@ disso: fechar o app/aba e abrir de novo (ou limpar dados do site no Chrome).
   período (do cadastro), aluno e professor do filtro.
   Tocar no nome abre a janela da pessoa (`pessoaDetalhe`): tipo, unidade/período do cadastro, totais, lista de
   faltas (data, unidade, período, aula que gerou a falta com professor e nº de presenças; avisos "fora da grade"
-  e "aula sem nenhuma presença") e lista de presenças (data, unidade, período, professor ou "Deu aula").
+  e "aula sem nenhuma presença") e lista de presenças (data, unidade, período, professor ou "Deu aula"); cada presença tem miniatura e abre a
+  foto do dia. Datas da janela mostram o dia da semana (`fmtDateSemana`/`diaSemana` em `src/theme.js`).
+  Com "Selecionar dia": o dia da semana aparece embaixo do campo e nos títulos ("08/12/2026, terça-feira") e
+  surge a lista "Presenças do dia" (quem marcou presença no dia, respeitando unidade/período/professor/aluno;
+  tocar na linha abre a foto).
   Aba do admin chama "Painel" (o arquivo continua `Dashboard.jsx`). Filtro de data: "Todas as datas",
   "Selecionar mês" ou "Selecionar dia" (abre o campo de mês/dia logo abaixo).
   "Frequência — <recorte>": rosca única sem legenda (1 fatia por unidade, do tamanho das presenças

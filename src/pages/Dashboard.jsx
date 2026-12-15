@@ -1,5 +1,5 @@
 import { useState, useMemo } from "react";
-import { C, GRAUS, PERIODS, fmtDate, todayISO, somarDias, FUSO, linkMapa } from "../theme";
+import { C, GRAUS, PERIODS, fmtDate, todayISO, somarDias, FUSO, linkMapa, diaSemana, fmtDateSemana } from "../theme";
 import { professoresComMestre, MESTRE } from "../data";
 import { Select, EmptyState, StatCard, SectionTitle, TaxaBar } from "../ui";
 import { avisoFaltas, contarFaltas, limitesFaltas, FALTAS_INICIO } from "../faltas";
@@ -486,8 +486,41 @@ export default function Dashboard({ units, students, classes, attendance }) {
     modoData === "mes" && valorData
       ? `${NOMES_MESES[Number(valorData.slice(5, 7)) - 1]} de ${valorData.slice(0, 4)}`
       : modoData === "dia" && valorData
-      ? fmtDate(valorData)
+      ? `${fmtDate(valorData)}, ${diaSemana(valorData)}`
       : "todas as datas";
+
+  // ---- Presenças do dia escolhido no filtro (com unidade, período, professor e aluno do filtro) ----
+  const presencasDoDia = useMemo(() => {
+    if (modoData !== "dia" || !valorData) return [];
+    return attendance
+      .map((a) => ({ a, c: classById.get(a.classId) }))
+      .filter(
+        ({ a, c }) =>
+          c &&
+          c.date === valorData &&
+          (!unitId || c.unitId === unitId) &&
+          (!periodo || c.period === periodo) &&
+          (!teacherId || c.teacherId === teacherId) &&
+          (!studentId || a.studentId === studentId)
+      )
+      .map(({ a, c }) => {
+        const pessoa = students.find((s) => s.id === a.studentId);
+        return {
+          id: a.id,
+          name: pessoa?.name || "(cadastro removido)",
+          tipo: pessoa?.tipo === "professor" ? "Professor" : "Aluno",
+          unitName: units.find((u) => u.id === c.unitId)?.name || "—",
+          period: c.period,
+          date: c.date,
+          teacherName: professores.find((p) => p.id === c.teacherId)?.name || "—",
+          hora: a.confirmedAt?.toDate ? a.confirmedAt.toDate().toLocaleTimeString("pt-BR", { timeZone: FUSO, hour: "2-digit", minute: "2-digit" }) : "",
+          photoUrl: a.photoUrl || null,
+          localizacao: a.localizacao || null,
+          retroativo: !!a.retroativo,
+        };
+      })
+      .sort((x, y) => x.unitName.localeCompare(y.unitName, "pt-BR") || x.period.localeCompare(y.period, "pt-BR") || x.name.localeCompare(y.name, "pt-BR"));
+  }, [modoData, valorData, attendance, classById, students, units, unitId, periodo, teacherId, studentId]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // ---- Tabelona "Presenças e faltas por pessoa" (topo do Painel) ----
   // Presenças = todas as presenças da pessoa, em qualquer unidade/período (respeita
@@ -514,7 +547,17 @@ export default function Dashboard({ units, students, classes, attendance }) {
         // lista detalhada (para a janela ao clicar no nome)
         const listaPresencas = minhas.map((a) => {
           const c = classById.get(a.classId);
-          return { id: a.id, date: c.date, period: c.period, unitName: nomeUnidade(c.unitId), teacherName: nomeProf(c.teacherId), retroativo: !!a.retroativo, deuAula: false };
+          return {
+            id: a.id,
+            date: c.date,
+            period: c.period,
+            unitName: nomeUnidade(c.unitId),
+            teacherName: nomeProf(c.teacherId),
+            retroativo: !!a.retroativo,
+            deuAula: false,
+            photoUrl: a.photoUrl || null,
+            localizacao: a.localizacao || null,
+          };
         });
         const presente = new Set(diasTodos(s.id));
         if (ehProf) {
@@ -678,6 +721,11 @@ export default function Dashboard({ units, students, classes, attendance }) {
               className="border rounded-md px-3 py-2 text-sm outline-none"
             />
           )}
+          {modoData === "dia" && valorData && (
+            <div style={{ color: C.brass }} className="text-xs -mt-1">
+              {diaSemana(valorData)}
+            </div>
+          )}
         </div>
         <div className="col-span-2 sm:col-span-1">
           <Select value={unitId} onChange={setUnitId} placeholder="Todas as unidades" options={units.map((u) => ({ value: u.id, label: u.name }))} />
@@ -702,6 +750,59 @@ export default function Dashboard({ units, students, classes, attendance }) {
         <EmptyState text="Ainda não há aulas registradas. Os números de presença aparecem aqui assim que a primeira aula for marcada." />
       ) : (
         <>
+          {modoData === "dia" && valorData && (
+            <div>
+              <SectionTitle>Presenças do dia — {rotuloData}</SectionTitle>
+              <div style={{ background: C.bgPanel, borderColor: C.line }} className="border rounded-md p-3">
+                {presencasDoDia.length === 0 ? (
+                  <div style={{ color: C.textFaint }} className="text-xs">
+                    Ninguém marcou presença nesse dia{unitId || periodo || teacherId || studentId ? " com esses filtros" : ""}.
+                  </div>
+                ) : (
+                  <div className="flex flex-col">
+                    {presencasDoDia.map((p) => (
+                      <button
+                        key={p.id}
+                        type="button"
+                        disabled={!p.photoUrl}
+                        onClick={() => p.photoUrl && setFotoAberta(p)}
+                        style={{ borderColor: C.lineSoft }}
+                        className="border-b last:border-0 py-2 text-sm text-left flex items-center gap-2 w-full"
+                      >
+                        {p.photoUrl ? (
+                          <img src={p.photoUrl} alt="" className="w-10 h-10 rounded object-cover shrink-0" />
+                        ) : (
+                          <div style={{ background: C.bgRaised, color: C.textFaint }} className="w-10 h-10 rounded shrink-0 flex items-center justify-center text-[10px] text-center leading-tight">
+                            sem foto
+                          </div>
+                        )}
+                        <div className="min-w-0">
+                          <div style={{ color: C.text }} className="truncate">
+                            {p.name}
+                            {p.tipo === "Professor" && (
+                              <span style={{ color: C.brass }} className="text-xs">
+                                {" "}
+                                (professor)
+                              </span>
+                            )}
+                          </div>
+                          <div style={{ color: C.textFaint }} className="text-xs">
+                            {p.unitName} · {p.period} · professor {p.teacherName}
+                            {p.hora ? ` · ${p.hora}` : ""}
+                            {p.retroativo ? " · retroativa" : ""}
+                          </div>
+                        </div>
+                      </button>
+                    ))}
+                  </div>
+                )}
+                <div style={{ color: C.textFaint }} className="text-xs mt-2">
+                  {presencasDoDia.length} presença(s). Toque na linha para ver a foto.
+                </div>
+              </div>
+            </div>
+          )}
+
           <div>
             <SectionTitle>Presenças e faltas por pessoa{rotuloData !== "todas as datas" ? ` — ${rotuloData}` : ""}</SectionTitle>
             <div style={{ background: C.bgPanel, borderColor: C.line }} className="border rounded-md overflow-auto max-h-[480px]">
@@ -1379,7 +1480,7 @@ export default function Dashboard({ units, students, classes, attendance }) {
                 {pessoaDetalhe.listaFaltas.map((f) => (
                   <div key={f.date} style={{ borderColor: C.lineSoft }} className="border-b last:border-0 py-2 text-sm">
                     <div style={{ color: C.red }} className="font-medium">
-                      {fmtDate(f.date)} · {f.unitName} · {f.period}
+                      {fmtDateSemana(f.date)} · {f.unitName} · {f.period}
                     </div>
                     <div style={{ color: C.textFaint }} className="text-xs">
                       Aula que gerou a falta:{" "}
@@ -1414,15 +1515,32 @@ export default function Dashboard({ units, students, classes, attendance }) {
             ) : (
               <div className="flex flex-col">
                 {pessoaDetalhe.listaPresencas.map((p) => (
-                  <div key={p.id} style={{ borderColor: C.lineSoft }} className="border-b last:border-0 py-2 text-sm">
-                    <div style={{ color: C.oliveBright }} className="font-medium">
-                      {fmtDate(p.date)} · {p.unitName} · {p.period}
+                  <button
+                    key={p.id}
+                    type="button"
+                    disabled={!p.photoUrl}
+                    onClick={() => p.photoUrl && setFotoAberta(p)}
+                    style={{ borderColor: C.lineSoft }}
+                    className="border-b last:border-0 py-2 text-sm text-left flex items-center gap-2 w-full"
+                  >
+                    {p.photoUrl ? (
+                      <img src={p.photoUrl} alt="" className="w-10 h-10 rounded object-cover shrink-0" />
+                    ) : (
+                      <div style={{ background: C.bgRaised, color: C.textFaint }} className="w-10 h-10 rounded shrink-0 flex items-center justify-center text-[10px] text-center leading-tight">
+                        sem foto
+                      </div>
+                    )}
+                    <div className="min-w-0">
+                      <div style={{ color: C.oliveBright }} className="font-medium">
+                        {fmtDateSemana(p.date)} · {p.unitName} · {p.period}
+                      </div>
+                      <div style={{ color: C.textFaint }} className="text-xs">
+                        {p.deuAula ? "Deu aula" : `Professor ${p.teacherName}`}
+                        {p.retroativo ? " · lançada depois (retroativa)" : ""}
+                        {p.photoUrl ? " · toque para ver a foto" : ""}
+                      </div>
                     </div>
-                    <div style={{ color: C.textFaint }} className="text-xs">
-                      {p.deuAula ? "Deu aula" : `Professor ${p.teacherName}`}
-                      {p.retroativo ? " · lançada depois (retroativa)" : ""}
-                    </div>
-                  </div>
+                  </button>
                 ))}
               </div>
             )}
@@ -1434,7 +1552,7 @@ export default function Dashboard({ units, students, classes, attendance }) {
         <div onClick={() => setFotoAberta(null)} style={{ background: "rgba(0,0,0,0.9)" }} className="fixed inset-0 z-[60] flex flex-col items-center justify-center p-4 gap-2">
           <img src={fotoAberta.photoUrl} alt="Foto ampliada" className="max-w-full max-h-[85vh] rounded-md object-contain" />
           <div style={{ color: C.text }} className="text-sm">
-            {fmtDate(fotoAberta.date)} · {fotoAberta.period} · {fotoAberta.unitName}
+            {fmtDateSemana(fotoAberta.date)} · {fotoAberta.period} · {fotoAberta.unitName}
           </div>
           {fotoAberta.localizacao && (
             <div onClick={(e) => e.stopPropagation()} className="text-sm">

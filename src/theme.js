@@ -217,3 +217,15 @@ export function msgErroLocalizacaoCadastro(err) {
     ? "Para concluir o cadastro, permita o acesso à localização. Android (Chrome): toque no cadeado ao lado do endereço do site → Permissões → Localização → Permitir. iPhone: Ajustes → Privacidade → Serviços de Localização (ligado) → Safari (ou Chrome) → \"Ao Usar o App\". Depois toque em enviar de novo."
     : "Não consegui pegar sua localização. Ligue a localização (GPS) do celular e tente de novo.";
 }
+
+// Dia da semana de uma data "AAAA-MM-DD" ("terça-feira") e data com o dia ("08/12/2026 · terça").
+const DIAS_SEMANA = ["domingo", "segunda-feira", "terça-feira", "quarta-feira", "quinta-feira", "sexta-feira", "sábado"];
+export function diaSemana(iso) {
+  if (!iso) return "";
+  const [y, m, d] = iso.split("-").map(Number);
+  return DIAS_SEMANA[new Date(y, m - 1, d).getDay()];
+}
+export function fmtDateSemana(iso) {
+  if (!iso) return "";
+  return `${fmtDate(iso)} · ${diaSemana(iso).replace("-feira", "")}`;
+}
