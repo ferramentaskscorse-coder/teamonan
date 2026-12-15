@@ -5,7 +5,7 @@ import { db, auth, logoutAny, setCpfIndex, getMyRole, getCpfIndexEntry, pedirEma
 import { createStudent, approveStudent, rejectStudent, mergeStudents, NOME_MESTRE, professoresComMestre, nomeProfessor } from "../data";
 import { useEventos, EventoCheckInCard, EventosEquipe } from "../Eventos";
 import { periodoFixo, avisoPeriodoFixo, presencaAindaTravada, horaBrasilia, fmtHora, semAulaNaGrade, resumoGrade } from "../grade";
-import { C, PERIODS, GRAUS, tipoFromGrau, fmtDate, todayISO, grauEdicaoLiberada, calcularIdade, ehMenorDeIdade, compressPhoto, pegarLocalizacao, carimbarFoto, dataHoraBrasilia } from "../theme";
+import { C, PERIODS, GRAUS, tipoFromGrau, fmtDate, todayISO, grauEdicaoLiberada, calcularIdade, ehMenorDeIdade, compressPhoto, pegarLocalizacao, carimbarFoto, dataHoraBrasilia, localizarCadastro, msgErroLocalizacaoCadastro } from "../theme";
 import { Select, FieldLabel, Modal, TermoAceite, FotoCampo, BlocoResponsavel, validarResponsavel, DocumentosConferencia, faltandoParaAprovar, RecusaModal, JustificativaRetroativa, MarcaRetroativa, Navegacao, MenuCelular, ObservacaoGeral, SelecionarTodos, ConfirmarTodos, listaPresenca, FiltroLista, TagCadastro } from "../ui";
 import { avisoFaltas, contarFaltas } from "../faltas";
 import { CadastroPresencialModal } from "../CadastroPresencial";
@@ -326,6 +326,15 @@ function CompleteCadastro({ units, onLogout, recusa }) {
       return;
     }
     setBusy(true);
+    // data, hora e localização do aceite do termo (localização obrigatória)
+    let localCadastro;
+    try {
+      localCadastro = await localizarCadastro([docFoto, menorDeIdade ? respDocFoto : null]);
+    } catch (err) {
+      setError(msgErroLocalizacaoCadastro(err));
+      setBusy(false);
+      return;
+    }
     try {
       if (cpf) {
         // sem isso, o próximo login não acha o cadastro (era exatamente o
@@ -342,13 +351,13 @@ function CompleteCadastro({ units, onLogout, recusa }) {
         periodo: periodo || "",
         grau: grau || "",
         status: "pendente",
-        docFoto,
+        docFoto: localCadastro.fotos[0],
         ...(menorDeIdade
           ? {
               responsavelNome: respForm.responsavelNome.trim(),
               responsavelDocTipo: respForm.responsavelDocTipo,
               responsavelDocNumero: respForm.responsavelDocNumero.trim(),
-              responsavelDocFoto: respDocFoto,
+              responsavelDocFoto: localCadastro.fotos[1],
               autorizacaoResponsavelFoto: autorizacaoFoto || null,
             }
           : {}),
@@ -357,6 +366,7 @@ function CompleteCadastro({ units, onLogout, recusa }) {
         // o termo inclui a cláusula 8 (localização na marcação de presença)
         localizacaoAceita: true,
         localizacaoAceitaEm: serverTimestamp(),
+        termoLocalizacao: localCadastro.loc,
       });
       // cadastro novo enviado: o aviso da recusa anterior não vale mais
       if (recusa) await deleteDoc(doc(db, "recusas", auth.currentUser.uid)).catch(() => {});

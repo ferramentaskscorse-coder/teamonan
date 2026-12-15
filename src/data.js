@@ -17,6 +17,7 @@ export const PRIVATE_FIELDS = [
   "termosAceitosEm",
   "localizacaoAceita",
   "localizacaoAceitaEm",
+  "termoLocalizacao",
 ];
 
 export function splitStudent(data) {

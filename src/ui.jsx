@@ -209,6 +209,10 @@ export function TermoAceite({ checked, onChange }) {
           Li e aceito o termo de responsabilidade e autorização de uso de imagem acima.
         </span>
       </label>
+      <div style={{ color: C.textFaint }} className="text-xs leading-relaxed">
+        Ao enviar, o app registra a data, a hora e a localização do aceite (o celular vai pedir para permitir a localização) e
+        carimba essas informações na selfie.
+      </div>
     </div>
   );
 }
@@ -509,6 +513,14 @@ export function DocumentosConferencia({ s, conferido, onConferido }) {
             ler termo
           </button>
         </div>
+        {s.termoLocalizacao && (
+          <div>
+            Local do aceite do termo:{" "}
+            <a href={`https://www.google.com/maps?q=${s.termoLocalizacao.lat},${s.termoLocalizacao.lng}`} target="_blank" rel="noopener noreferrer" style={{ color: C.oliveBright }} className="underline underline-offset-2">
+              ver no mapa (±{s.termoLocalizacao.precisao} m)
+            </a>
+          </div>
+        )}
         <div style={{ color: s.localizacaoAceita ? C.oliveBright : C.brass }}>
           {s.localizacaoAceita
             ? `Localização autorizada${dataHoraTermo(s, "localizacaoAceitaEm") ? ` em ${dataHoraTermo(s, "localizacaoAceitaEm")}` : ""}`
