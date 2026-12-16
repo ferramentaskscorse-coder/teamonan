@@ -204,6 +204,10 @@ disso: fechar o app/aba e abrir de novo (ou limpar dados do site no Chrome).
   (`ConfirmarTodos`): grava em lote (writeBatch), pula quem já tem presença no mesmo dia+período em
   outra aula (avisa os nomes) e o próprio professor da aula. Uso típico: aula cancelada (chuva etc.).
 - Aula = unidade + dia no Dashboard: várias turmas (períodos/professores) na mesma unidade e dia contam 1.
+- Professor com acesso de equipe cadastra unidade (desde 16/12/2026): cartão `CadastrarUnidadeCard` na aba
+  "Cadastros" (só o nome; bloqueia nome repetido ignorando acento/maiúscula; grava `criadoPorTipo/Nome/Uid`).
+  Editar e excluir unidade continuam só com o admin. `firestore.rules`: `units` create = admin ou equipe com
+  só `name`/`criadoPor*`; update/delete = admin.
 - Unidades: lista mostra pessoas e dias com aula; unidade com aulas não pode ser excluída; ao excluir uma
   com pessoas, elas são movidas para a unidade escolhida.
 - Mestre Onan = conta de admin (sem cadastro em `students`), grau Preto. Aparece fixo e em primeiro
