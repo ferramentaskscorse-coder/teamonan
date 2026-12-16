@@ -226,6 +226,7 @@ export default function AlunoHome({ onBack }) {
               </div>
             )}
             <CadastrarAlunoCard units={units} />
+            <CadastrarUnidadeCard units={units} me={me} />
           </>
         ) : professorEquipe ? (
           // professor: a primeira tela é marcar a própria presença (quando ele treina)
@@ -675,6 +676,75 @@ function AprovacoesCard({ students, units, me }) {
 // com os mesmos campos e validações do autocadastro (janela compartilhada
 // com o admin, em src/CadastroPresencial.jsx).
 // ---------------------------------------------------------------------------
+// Professor cadastra unidade nova (só o nome). Editar e excluir ficam com o admin.
+function CadastrarUnidadeCard({ units, me }) {
+  const [nome, setNome] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [msg, setMsg] = useState(null); // { ok, texto }
+  const norm = (s) => (s || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/\s+/g, " ").trim();
+  const repetida = nome.trim() && units.find((u) => norm(u.name) === norm(nome));
+
+  async function salvar(e) {
+    e.preventDefault();
+    if (!nome.trim() || repetida || busy) return;
+    setBusy(true);
+    setMsg(null);
+    try {
+      await addDoc(collection(db, "units"), {
+        name: nome.trim(),
+        criadoPorTipo: "professor",
+        criadoPorNome: me.name || "",
+        criadoPorUid: auth.currentUser?.uid || null,
+      });
+      setMsg({ ok: true, texto: `Unidade "${nome.trim()}" cadastrada.` });
+      setNome("");
+    } catch (err) {
+      console.error(err);
+      setMsg({ ok: false, texto: "Não consegui cadastrar a unidade. (" + (err.code || err.message || err) + ")" });
+    }
+    setBusy(false);
+  }
+
+  return (
+    <div style={{ background: C.bgPanel, borderColor: C.line }} className="border rounded-md p-4 flex flex-col gap-3">
+      <div style={{ color: C.text }} className="font-semibold text-sm">
+        Cadastrar unidade
+      </div>
+      <form onSubmit={salvar} className="flex gap-2">
+        <input
+          value={nome}
+          onChange={(e) => setNome(e.target.value)}
+          placeholder="Nome da unidade"
+          style={{ background: C.bgRaised, borderColor: C.line, color: C.text }}
+          className="border rounded-md px-3 py-2 text-sm outline-none flex-1 min-w-0"
+        />
+        <button
+          type="submit"
+          disabled={!nome.trim() || !!repetida || busy}
+          style={{ background: C.red, color: C.text }}
+          className="rounded-md px-3 py-2 text-sm font-semibold disabled:opacity-50 shrink-0"
+        >
+          {busy ? "Salvando..." : "Cadastrar"}
+        </button>
+      </form>
+      {repetida && (
+        <div style={{ color: C.red }} className="text-xs">
+          Já existe a unidade "{repetida.name}".
+        </div>
+      )}
+      {msg && (
+        <div style={{ color: msg.ok ? C.oliveBright : C.red }} className="text-xs">
+          {msg.texto}
+        </div>
+      )}
+      <div style={{ color: C.textFaint }} className="text-xs leading-relaxed">
+        Unidades cadastradas: {units.map((u) => u.name).join(", ") || "nenhuma"}. Para mudar o nome ou excluir uma unidade, fale
+        com o Mestre Onan.
+      </div>
+    </div>
+  );
+}
+
 function CadastrarAlunoCard({ units }) {
   const [aberto, setAberto] = useState(false);
   const [sucesso, setSucesso] = useState("");
