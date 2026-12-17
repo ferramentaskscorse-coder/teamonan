@@ -683,6 +683,8 @@ function CadastrarUnidadeCard({ units, me }) {
   const [horarios, setHorarios] = useState([{ ...HORARIO_VAZIO }]);
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState(null); // { ok, texto }
+  const [aberto, setAberto] = useState(false);
+  const [sucesso, setSucesso] = useState("");
   const norm = (s) => (s || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/\s+/g, " ").trim();
   const repetida = nome.trim() && units.find((u) => norm(u.name) === norm(nome));
   const problema = validarHorarios(horarios);
@@ -700,9 +702,10 @@ function CadastrarUnidadeCard({ units, me }) {
         criadoPorNome: me.name || "",
         criadoPorUid: auth.currentUser?.uid || null,
       });
-      setMsg({ ok: true, texto: `Unidade "${nome.trim()}" cadastrada.` });
+      setSucesso(`Unidade "${nome.trim()}" cadastrada com sucesso.`);
       setNome("");
       setHorarios([{ ...HORARIO_VAZIO }]);
+      setAberto(false);
     } catch (err) {
       console.error(err);
       setMsg({ ok: false, texto: "Não consegui cadastrar a unidade. (" + (err.code || err.message || err) + ")" });
@@ -711,50 +714,78 @@ function CadastrarUnidadeCard({ units, me }) {
   }
 
   return (
-    <div style={{ background: C.bgPanel, borderColor: C.line }} className="border rounded-md p-4 flex flex-col gap-3">
-      <div style={{ color: C.text }} className="font-semibold text-sm">
+    <div className="flex flex-col gap-1.5">
+      <button
+        onClick={() => {
+          setSucesso("");
+          setMsg(null);
+          setAberto(true);
+        }}
+        style={{ background: C.bgPanel, borderColor: C.line, color: C.textDim }}
+        className="border rounded-md p-4 text-sm font-medium text-left flex items-center gap-2"
+      >
+        <MapPin size={16} />
         Cadastrar unidade
-      </div>
-      <form onSubmit={salvar} className="flex flex-col gap-2">
-        <input
-          value={nome}
-          onChange={(e) => setNome(e.target.value)}
-          placeholder="Nome da unidade"
-          style={{ background: C.bgRaised, borderColor: C.line, color: C.text }}
-          className="border rounded-md px-3 py-2 text-sm outline-none w-full"
-        />
-        <div style={{ color: C.textDim }} className="text-xs mt-1">
-          Horários de aula (período, dias da semana e horário)
+      </button>
+      {sucesso && (
+        <div style={{ color: C.oliveBright }} className="text-xs px-1">
+          {sucesso}
         </div>
-        <HorariosEditor value={horarios} onChange={setHorarios} />
-        {nome.trim() && problema && (
-          <div style={{ color: C.brass }} className="text-xs">
-            {problema}
+      )}
+      {aberto && (
+        <Modal onClose={() => !busy && setAberto(false)}>
+          <div className="flex flex-col gap-3 max-h-[80vh] overflow-y-auto">
+            <div className="flex items-center justify-between gap-2">
+              <div style={{ color: C.text }} className="font-semibold">
+                Cadastrar unidade
+              </div>
+              <button onClick={() => !busy && setAberto(false)} style={{ color: C.textFaint }} aria-label="Fechar">
+                <X size={18} />
+              </button>
+            </div>
+            <form onSubmit={salvar} className="flex flex-col gap-2">
+              <input
+                value={nome}
+                onChange={(e) => setNome(e.target.value)}
+                placeholder="Nome da unidade"
+                style={{ background: C.bgRaised, borderColor: C.line, color: C.text }}
+                className="border rounded-md px-3 py-2 text-sm outline-none w-full"
+              />
+              {repetida && (
+                <div style={{ color: C.red }} className="text-xs">
+                  Já existe a unidade "{repetida.name}".
+                </div>
+              )}
+              <div style={{ color: C.textDim }} className="text-xs mt-1">
+                Horários de aula (período, dias da semana e horário)
+              </div>
+              <HorariosEditor value={horarios} onChange={setHorarios} />
+              {nome.trim() && problema && (
+                <div style={{ color: C.brass }} className="text-xs">
+                  {problema}
+                </div>
+              )}
+              {msg && !msg.ok && (
+                <div style={{ color: C.red }} className="text-xs">
+                  {msg.texto}
+                </div>
+              )}
+              <button
+                type="submit"
+                disabled={!nome.trim() || !!repetida || !!problema || busy}
+                style={{ background: C.red, color: C.text }}
+                className="rounded-md px-3 py-2 text-sm font-semibold disabled:opacity-50"
+              >
+                {busy ? "Salvando..." : "Cadastrar unidade"}
+              </button>
+            </form>
+            <div style={{ color: C.textFaint }} className="text-xs leading-relaxed">
+              Unidades cadastradas: {units.map((u) => u.name).join(", ") || "nenhuma"}. Para mudar o nome, os horários ou excluir uma
+              unidade, fale com o Mestre Onan.
+            </div>
           </div>
-        )}
-        <button
-          type="submit"
-          disabled={!nome.trim() || !!repetida || !!problema || busy}
-          style={{ background: C.red, color: C.text }}
-          className="rounded-md px-3 py-2 text-sm font-semibold disabled:opacity-50"
-        >
-          {busy ? "Salvando..." : "Cadastrar unidade"}
-        </button>
-      </form>
-      {repetida && (
-        <div style={{ color: C.red }} className="text-xs">
-          Já existe a unidade "{repetida.name}".
-        </div>
+        </Modal>
       )}
-      {msg && (
-        <div style={{ color: msg.ok ? C.oliveBright : C.red }} className="text-xs">
-          {msg.texto}
-        </div>
-      )}
-      <div style={{ color: C.textFaint }} className="text-xs leading-relaxed">
-        Unidades cadastradas: {units.map((u) => u.name).join(", ") || "nenhuma"}. Para mudar o nome, os horários ou excluir uma
-        unidade, fale com o Mestre Onan.
-      </div>
     </div>
   );
 }
