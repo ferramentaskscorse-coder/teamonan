@@ -190,16 +190,18 @@ disso: fechar o app/aba e abrir de novo (ou limpar dados do site no Chrome).
   unidade da grade em dia/período sem aula (ex.: Matraca manhã na quarta, sábado,
   Tarde) fica bloqueada com "Sem aula nesse dia e período" + horários da unidade (`semAulaNaGrade`,
   `resumoGrade`; vale também para a retroativa do professor); unidade fora da grade (nome sem chave) não trava.
-  CTF4 está cadastrada assim no sistema. Só na tela (regras não checam hora). Telas da equipe não têm essa trava. Nas telas de presença o período vem preenchido nesses dias, mas
+  CTF4 está cadastrada assim no sistema. Só na tela (regras não checam hora). Telas da equipe não têm essa trava. No "Marcar minha presença" o período vem preenchido nesses dias (nas telas da equipe vem vazio), mas
   NÃO fica travado (a pessoa pode treinar em qualquer unidade e período); no "Marcar minha presença" o
   Período fica logo abaixo da Unidade. Manutenção → "Aulas fora da grade" corrige aulas antigas
   (junta com a aula certa do mesmo professor quando existir). Faltas seguem unidade+período do cadastro
   (ex.: Matraca Noite só tem falta seg/qua); presença em qualquer aula do dia conta.
-- Telas de presença da equipe (admin `Presenca.jsx` e professor `TurmaCard`): a lista mostra todo mundo
-  (qualquer unidade e período, menos bloqueados; desde 10/12/2026), com os da unidade escolhida primeiro e
-  etiqueta "(Unidade · período)" para outra unidade ou "(cadastro: noite)" para outro período (`listaPresenca`,
-  `FiltroLista`, `TagCadastro` em `src/ui.jsx`). Caixinha "Somente alunos desta unidade" (qualquer período) e
-  busca pelo nome; "Selecionar todos" vale para quem está visível. Quem já tem presença na aula sempre aparece. Campo "Observação geral" (`ObservacaoGeral` em `src/ui.jsx`, opcional): fica
+- Telas de presença da equipe (admin `Presenca.jsx` e professor `TurmaCard`; desde 17/12/2026): o "Período da aula"
+  vem VAZIO (não preenche pela grade) e só oferece os períodos que a unidade tem nos horários (`periodosDaUnidade`;
+  1 período só = já vem marcado). A lista mostra os alunos DA UNIDADE escolhida (menos bloqueados) em todos os
+  períodos; filtro "Mostrar alunos do período" (padrão "Todos os períodos"). Buscar pelo nome acha gente de
+  qualquer unidade (aluno visitante; de 10/12 a 17/12/2026 a lista mostrava todas as unidades e tinha a caixinha
+  "Somente alunos desta unidade"). Etiqueta "(Unidade · período)" para outra unidade ou "(cadastro: noite)" para
+  outro período (`listaPresenca`, `FiltroLista`, `TagCadastro` em `src/ui.jsx`). "Selecionar todos" vale para quem está visível. Quem já tem presença na aula sempre aparece. Campo "Observação geral" (`ObservacaoGeral` em `src/ui.jsx`, opcional): fica
   gravado como `observacao` em cada presença marcada enquanto estiver preenchido; aparece na lista, no
   histórico do Painel e em "Minhas presenças". Caixinha "Selecionar todos" (`SelecionarTodos`) marca
   tracejado quem ainda não tem presença e mostra embaixo "Confirmar presença de todos (N)"
@@ -219,7 +221,7 @@ disso: fechar o app/aba e abrir de novo (ou limpar dados do site no Chrome).
   `horarios: []` = sem trava. Várias aulas no mesmo dia são suportadas (período sugerido = próxima aula do dia).
   No "Marcar minha presença" (aluno e professor) o campo Período só oferece os períodos que a unidade escolhida tem
   nos horários (`periodosDaUnidade` em grade.js; unidade só de manhã não mostra Noite; com 1 período ele já vem
-  marcado; unidade sem horários mostra os 3). Telas da equipe e formulários de cadastro continuam com os 3 períodos.
+  marcado; unidade sem horários mostra os 3). Telas de presença da equipe também (ver abaixo). Formulários de cadastro continuam com os 3.
 - Unidades: lista mostra pessoas e dias com aula; unidade com aulas não pode ser excluída; ao excluir uma
   com pessoas, elas são movidas para a unidade escolhida.
 - Mestre Onan = conta de admin (sem cadastro em `students`), grau Preto. Aparece fixo e em primeiro

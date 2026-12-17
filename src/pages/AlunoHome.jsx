@@ -952,23 +952,28 @@ function TurmaCard({ me, units, students, classes, attendance }) {
   const [observacao, setObservacao] = useState("");
   const [todos, setTodos] = useState(false);
   const [resultadoTodos, setResultadoTodos] = useState("");
-  const [soUnidade, setSoUnidade] = useState(false);
+  const [periodoLista, setPeriodoLista] = useState("");
   const [busca, setBusca] = useState("");
-  // grade fixa (Matraca/Takeda/Iron): período definido pela unidade + dia da semana
-  const fixoTurma = periodoFixo(units.find((u) => u.id === unitId)?.name, date);
+  // período da aula: vem vazio e só oferece os períodos que a unidade tem nos horários
+  // (com 1 período só, já vem marcado; unidade sem horários: os 3)
+  const periodosTurma = periodosDaUnidade(units.find((u) => u.id === unitId)?.name);
+  const chavePeriodosTurma = periodosTurma.join("|");
   useEffect(() => {
-    if (fixoTurma) setPeriodo(fixoTurma);
-  }, [fixoTurma]);
+    if (!unitId) return;
+    setPeriodo((atual) => (periodosTurma.includes(atual) ? atual : periodosTurma.length === 1 ? periodosTurma[0] : ""));
+    setPeriodoLista((atual) => (periodosTurma.includes(atual) ? atual : ""));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [unitId, chavePeriodosTurma]);
 
   const ready = unitId && date && periodo;
   // data anterior a hoje = presença retroativa, que exige justificativa
   const retroativa = !!date && date < todayISO();
   const faltaJustificativa = retroativa && !justificativa.trim();
   const currentClass = classes.find((c) => c.unitId === unitId && c.period === periodo && c.teacherId === me.id && c.date === date);
-  // lista: todo mundo (qualquer unidade/período), os da unidade primeiro;
-  // filtros "Somente alunos desta unidade" e busca pelo nome (ver listaPresenca)
+  // lista: alunos desta unidade (todos os períodos, ou o período escolhido no filtro);
+  // a busca pelo nome acha gente de outra unidade (ver listaPresenca)
   const presentesIds = new Set(currentClass ? attendance.filter((a) => a.classId === currentClass.id).map((a) => a.studentId) : []);
-  const roster = listaPresenca({ students, unitId, presentesIds, soUnidade, busca });
+  const roster = listaPresenca({ students, unitId, presentesIds, periodoLista, busca });
 
   useEffect(() => {
     setTodos(false);
@@ -1112,11 +1117,11 @@ function TurmaCard({ me, units, students, classes, attendance }) {
           }}
           className="border rounded-md px-3 py-2 text-sm outline-none"
         />
-        <Select value={periodo} onChange={setPeriodo} placeholder="Período" options={PERIODS.map((p) => ({ value: p, label: p }))} />
+        <Select value={periodo} onChange={setPeriodo} placeholder="Período da aula" options={periodosTurma.map((p) => ({ value: p, label: p }))} />
       </div>
-      {avisoPeriodoFixo(units.find((u) => u.id === unitId)?.name, date) && (
+      {avisoPeriodoFixo(units.find((u) => u.id === unitId)?.name, date, false) && (
         <div style={{ color: C.textFaint }} className="text-xs -mt-1">
-          {avisoPeriodoFixo(units.find((u) => u.id === unitId)?.name, date)}
+          {avisoPeriodoFixo(units.find((u) => u.id === unitId)?.name, date, false)}
         </div>
       )}
 
@@ -1131,7 +1136,7 @@ function TurmaCard({ me, units, students, classes, attendance }) {
       {ready && (
         <>
           <ObservacaoGeral value={observacao} onChange={setObservacao} />
-          <FiltroLista soUnidade={soUnidade} onSoUnidade={setSoUnidade} busca={busca} onBusca={setBusca} />
+          <FiltroLista periodoLista={periodoLista} onPeriodoLista={setPeriodoLista} periodos={periodosTurma} busca={busca} onBusca={setBusca} />
           {roster.length > 0 && (
             <SelecionarTodos
               marcado={todos}
