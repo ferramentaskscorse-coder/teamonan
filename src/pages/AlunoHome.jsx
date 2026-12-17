@@ -4,10 +4,11 @@ import { Camera, Check, LogOut, Pencil, AlertTriangle, Loader2, Users, Clock, X,
 import { db, auth, logoutAny, setCpfIndex, getMyRole, getCpfIndexEntry, pedirEmailRecuperacao } from "../firebase";
 import { createStudent, approveStudent, rejectStudent, mergeStudents, NOME_MESTRE, professoresComMestre, nomeProfessor } from "../data";
 import { useEventos, EventoCheckInCard, EventosEquipe } from "../Eventos";
-import { periodoFixo, avisoPeriodoFixo, presencaAindaTravada, horaBrasilia, fmtHora, semAulaNaGrade, resumoGrade } from "../grade";
+import { registrarUnidades, validarHorarios, horariosParaSalvar, periodoFixo, avisoPeriodoFixo, presencaAindaTravada, horaBrasilia, fmtHora, semAulaNaGrade, resumoGrade } from "../grade";
 import { C, PERIODS, GRAUS, tipoFromGrau, fmtDate, todayISO, grauEdicaoLiberada, calcularIdade, ehMenorDeIdade, compressPhoto, pegarLocalizacao, carimbarFoto, dataHoraBrasilia, localizarCadastro, msgErroLocalizacaoCadastro } from "../theme";
 import { Select, FieldLabel, Modal, TermoAceite, FotoCampo, BlocoResponsavel, validarResponsavel, DocumentosConferencia, faltandoParaAprovar, RecusaModal, JustificativaRetroativa, MarcaRetroativa, Navegacao, MenuCelular, ObservacaoGeral, SelecionarTodos, ConfirmarTodos, listaPresenca, FiltroLista, TagCadastro } from "../ui";
 import { CorrigirDataCard, MarcaDataCorrigida } from "../CorrigirData";
+import { HorariosEditor, HORARIO_VAZIO } from "../HorariosUnidade";
 import { avisoFaltas, contarFaltas } from "../faltas";
 import { CadastroPresencialModal } from "../CadastroPresencial";
 import MinhasPresencas from "../MinhasPresencas";
@@ -41,7 +42,7 @@ export default function AlunoHome({ onBack }) {
       ? collection(db, "attendance")
       : query(collection(db, "attendance"), where("studentUid", "==", uid));
     const unsubs = [
-      onSnapshot(collection(db, "units"), (s) => setUnits(mapDocs(s).sort((a, b) => (a.name || "").localeCompare(b.name || "", "pt-BR"))), onErr("units")),
+      onSnapshot(collection(db, "units"), (s) => registrarUnidades(mapDocs(s)) || setUnits(mapDocs(s).sort((a, b) => (a.name || "").localeCompare(b.name || "", "pt-BR"))), onErr("units")),
       onSnapshot(
         collection(db, "students"),
         (s) => {
@@ -676,28 +677,32 @@ function AprovacoesCard({ students, units, me }) {
 // com os mesmos campos e validações do autocadastro (janela compartilhada
 // com o admin, em src/CadastroPresencial.jsx).
 // ---------------------------------------------------------------------------
-// Professor cadastra unidade nova (só o nome). Editar e excluir ficam com o admin.
+// Professor cadastra unidade nova (nome + horários de aula). Editar e excluir ficam com o admin.
 function CadastrarUnidadeCard({ units, me }) {
   const [nome, setNome] = useState("");
+  const [horarios, setHorarios] = useState([{ ...HORARIO_VAZIO }]);
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState(null); // { ok, texto }
   const norm = (s) => (s || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/\s+/g, " ").trim();
   const repetida = nome.trim() && units.find((u) => norm(u.name) === norm(nome));
+  const problema = validarHorarios(horarios);
 
   async function salvar(e) {
     e.preventDefault();
-    if (!nome.trim() || repetida || busy) return;
+    if (!nome.trim() || repetida || problema || busy) return;
     setBusy(true);
     setMsg(null);
     try {
       await addDoc(collection(db, "units"), {
         name: nome.trim(),
+        horarios: horariosParaSalvar(horarios),
         criadoPorTipo: "professor",
         criadoPorNome: me.name || "",
         criadoPorUid: auth.currentUser?.uid || null,
       });
       setMsg({ ok: true, texto: `Unidade "${nome.trim()}" cadastrada.` });
       setNome("");
+      setHorarios([{ ...HORARIO_VAZIO }]);
     } catch (err) {
       console.error(err);
       setMsg({ ok: false, texto: "Não consegui cadastrar a unidade. (" + (err.code || err.message || err) + ")" });
@@ -710,21 +715,30 @@ function CadastrarUnidadeCard({ units, me }) {
       <div style={{ color: C.text }} className="font-semibold text-sm">
         Cadastrar unidade
       </div>
-      <form onSubmit={salvar} className="flex gap-2">
+      <form onSubmit={salvar} className="flex flex-col gap-2">
         <input
           value={nome}
           onChange={(e) => setNome(e.target.value)}
           placeholder="Nome da unidade"
           style={{ background: C.bgRaised, borderColor: C.line, color: C.text }}
-          className="border rounded-md px-3 py-2 text-sm outline-none flex-1 min-w-0"
+          className="border rounded-md px-3 py-2 text-sm outline-none w-full"
         />
+        <div style={{ color: C.textDim }} className="text-xs mt-1">
+          Horários de aula (período, dias da semana e horário)
+        </div>
+        <HorariosEditor value={horarios} onChange={setHorarios} />
+        {nome.trim() && problema && (
+          <div style={{ color: C.brass }} className="text-xs">
+            {problema}
+          </div>
+        )}
         <button
           type="submit"
-          disabled={!nome.trim() || !!repetida || busy}
+          disabled={!nome.trim() || !!repetida || !!problema || busy}
           style={{ background: C.red, color: C.text }}
-          className="rounded-md px-3 py-2 text-sm font-semibold disabled:opacity-50 shrink-0"
+          className="rounded-md px-3 py-2 text-sm font-semibold disabled:opacity-50"
         >
-          {busy ? "Salvando..." : "Cadastrar"}
+          {busy ? "Salvando..." : "Cadastrar unidade"}
         </button>
       </form>
       {repetida && (
@@ -738,8 +752,8 @@ function CadastrarUnidadeCard({ units, me }) {
         </div>
       )}
       <div style={{ color: C.textFaint }} className="text-xs leading-relaxed">
-        Unidades cadastradas: {units.map((u) => u.name).join(", ") || "nenhuma"}. Para mudar o nome ou excluir uma unidade, fale
-        com o Mestre Onan.
+        Unidades cadastradas: {units.map((u) => u.name).join(", ") || "nenhuma"}. Para mudar o nome, os horários ou excluir uma
+        unidade, fale com o Mestre Onan.
       </div>
     </div>
   );

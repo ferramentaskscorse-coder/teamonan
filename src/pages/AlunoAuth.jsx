@@ -1,6 +1,7 @@
 import { useState, useEffect } from "react";
 import { collection, onSnapshot, serverTimestamp } from "firebase/firestore";
 import { signUpAluno, loginAluno, setCpfIndex, requestPasswordReset, cpfToEmail, getCpfIndexEntry, claimExistingStudent, pedirEmailRecuperacao, db } from "../firebase";
+import { registrarUnidades } from "../grade";
 import { createStudent } from "../data";
 import { C, PERIODS, GRAUS, tipoFromGrau, ehMenorDeIdade, localizarCadastro, msgErroLocalizacaoCadastro } from "../theme";
 import { Select, FieldLabel, TermoAceite, FotoCampo, BlocoResponsavel, validarResponsavel } from "../ui";
@@ -19,7 +20,11 @@ export default function AlunoAuth({ onBack }) {
 
   // unidades são públicas para leitura, então já carregam mesmo sem login
   useEffect(() => {
-    const unsub = onSnapshot(collection(db, "units"), (snap) => setUnits(snap.docs.map((d) => ({ id: d.id, ...d.data() }))));
+    const unsub = onSnapshot(collection(db, "units"), (snap) => {
+      const lista = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+      registrarUnidades(lista);
+      setUnits(lista);
+    });
     return unsub;
   }, []);
 

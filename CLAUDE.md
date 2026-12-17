@@ -180,7 +180,7 @@ disso: fechar o app/aba e abrir de novo (ou limpar dados do site no Chrome).
   Manutenção tem "Presenças duplicadas no mesmo dia e período" (desde 06/12/2026): verifica, mostra a
   lista e, ao confirmar, mantém a primeira presença (confirmedAt mais antigo), apaga as outras e as aulas
   que ficarem vazias (aula vazia contaria como dia de aula nas faltas).
-- Grade fixa (`src/grade.js`, pelo nome da unidade, sem acento/espaço; horários de 10/12/2026): CT F4 (chave
+- Grade (`src/grade.js`; horários de 10/12/2026 que valem enquanto a unidade não tiver `horarios` salvos): CT F4 (chave
   "f4") seg/qua/sex Noite 20h–21h; Academia Takeda seg/qua Manhã 7h30–8h30, ter/qui Noite 19h30–20h30;
   Matraca ter/qui Manhã 8h–9h, seg/qua Noite 19h–20h; Academia Iron ter/qui Noite 20h–21h.
   "Marcar minha presença" (aluno e professor, data de hoje): se unidade+dia+período estão na grade, só libera
@@ -205,9 +205,16 @@ disso: fechar o app/aba e abrir de novo (ou limpar dados do site no Chrome).
   outra aula (avisa os nomes) e o próprio professor da aula. Uso típico: aula cancelada (chuva etc.).
 - Aula = unidade + dia no Dashboard: várias turmas (períodos/professores) na mesma unidade e dia contam 1.
 - Professor com acesso de equipe cadastra unidade (desde 16/12/2026): cartão `CadastrarUnidadeCard` na aba
-  "Cadastros" (só o nome; bloqueia nome repetido ignorando acento/maiúscula; grava `criadoPorTipo/Nome/Uid`).
-  Editar e excluir unidade continuam só com o admin. `firestore.rules`: `units` create = admin ou equipe com
-  só `name`/`criadoPor*`; update/delete = admin.
+  "Cadastros" (nome + horários de aula obrigatórios; bloqueia nome repetido ignorando acento/maiúscula; grava
+  `criadoPorTipo/Nome/Uid`). Editar nome/horários e excluir unidade continuam só com o admin. `firestore.rules`:
+  `units` create = admin ou equipe com só `name`/`horarios`(list)/`criadoPor*`; update/delete = admin.
+- Horários da unidade (desde 17/12/2026): `units.horarios = [{dias:[0-6], periodo, inicio:"HH:MM", fim:"HH:MM"}]`
+  (0 = domingo). Editor `HorariosEditor` (`src/HorariosUnidade.jsx`; período, botões Seg..Dom, das/às; validação
+  `validarHorarios`: período, ≥1 dia, fim > início, sem mesmo dia+período repetido). Admin: "Nova unidade" pede os
+  horários e cada unidade tem "Horários" (`HorariosModal`, pré-preenchido com a grade atual) e mostra "Aulas: ...".
+  `grade.js` lê os horários salvos via `registrarUnidades(units)` (chamado no onSnapshot de units em AdminApp,
+  AlunoHome e AlunoAuth); unidade sem o campo `horarios` usa a grade antiga fixa (GRADE_ANTIGA, pelo nome);
+  `horarios: []` = sem trava. Várias aulas no mesmo dia são suportadas (período sugerido = próxima aula do dia).
 - Unidades: lista mostra pessoas e dias com aula; unidade com aulas não pode ser excluída; ao excluir uma
   com pessoas, elas são movidas para a unidade escolhida.
 - Mestre Onan = conta de admin (sem cadastro em `students`), grau Preto. Aparece fixo e em primeiro

@@ -72,10 +72,11 @@ service cloud.firestore {
     // ---------- unidades ----------
     match /units/{unitId} {
       allow read: if true;
-      // professor também cadastra unidade (só o nome); editar e excluir continua com o admin
+      // professor também cadastra unidade (nome + horários); editar e excluir continua com o admin
       allow create: if isAdmin()
         || (isStaff()
-            && request.resource.data.keys().hasOnly(['name', 'criadoPorTipo', 'criadoPorNome', 'criadoPorUid'])
+            && request.resource.data.keys().hasOnly(['name', 'horarios', 'criadoPorTipo', 'criadoPorNome', 'criadoPorUid'])
+            && (!('horarios' in request.resource.data) || request.resource.data.horarios is list)
             && request.resource.data.name is string
             && request.resource.data.name.size() > 0);
       allow update, delete: if isAdmin();
