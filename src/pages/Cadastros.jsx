@@ -7,7 +7,8 @@ import { db, auth } from "../firebase";
 import { CadastroPresencialModal, JanelaFormulario } from "../CadastroPresencial";
 import { createStudent, updateStudent, deleteStudent, approveStudent, rejectStudent, splitStudent, PRIVATE_FIELDS, nomeProfessor, bloquearStudent, desbloquearStudent } from "../data";
 import { C, PERIODS, GRAUS, tipoFromGrau, fmtDate, grauEdicaoLiberada, seteDiasAPartirDeHoje, calcularIdade, ehMenorDeIdade, compressPhoto, todayISO, dataBrasilia, FUSO } from "../theme";
-import { periodoFixo } from "../grade";
+import { periodoFixo, resumoGrade, validarHorarios, horariosParaSalvar } from "../grade";
+import { HorariosEditor, HorariosModal, HORARIO_VAZIO } from "../HorariosUnidade";
 import { Select, Modal, BlocoResponsavel, validarResponsavel, DocumentosConferencia, faltandoParaAprovar, RecusaModal } from "../ui";
 
 function normalize(str) {
@@ -207,16 +208,19 @@ function UnitList({ units, students = [], classes = [] }) {
   const [excluir, setExcluir] = useState(null); // { unidade, alunos, aulas, destino }
   const [excluindo, setExcluindo] = useState(false);
   const [name, setName] = useState("");
+  const [horarios, setHorarios] = useState([{ ...HORARIO_VAZIO }]);
+  const [horariosDe, setHorariosDe] = useState(null); // unidade com a janela de horários aberta
   const [busy, setBusy] = useState(false);
   const [editingId, setEditingId] = useState(null);
   const [editValue, setEditValue] = useState("");
 
   async function handleAdd(e) {
     e.preventDefault();
-    if (!name.trim() || busy) return;
+    if (!name.trim() || busy || validarHorarios(horarios)) return;
     setBusy(true);
-    await addDoc(collection(db, "units"), { name: name.trim() });
+    await addDoc(collection(db, "units"), { name: name.trim(), horarios: horariosParaSalvar(horarios) });
     setName("");
+    setHorarios([{ ...HORARIO_VAZIO }]);
     setBusy(false);
   }
 
@@ -270,16 +274,33 @@ function UnitList({ units, students = [], classes = [] }) {
 
   return (
     <div className="flex flex-col gap-3">
-      <form onSubmit={handleAdd} className="flex gap-2">
+      <form onSubmit={handleAdd} style={{ background: C.bgPanel, borderColor: C.line }} className="border rounded-md p-3 flex flex-col gap-2">
+        <div style={{ color: C.text }} className="text-sm font-semibold">
+          Nova unidade
+        </div>
         <input
           value={name}
           onChange={(e) => setName(e.target.value)}
           placeholder="Nome da unidade"
           style={{ background: C.bgRaised, borderColor: C.line, color: C.text }}
-          className="border rounded-md px-3 py-2 text-sm outline-none flex-1"
+          className="border rounded-md px-3 py-2 text-sm outline-none w-full"
         />
-        <button type="submit" disabled={busy} style={{ background: C.red, color: C.text }} className="rounded-md px-3 flex items-center justify-center disabled:opacity-60">
-          <Plus size={16} />
+        <div style={{ color: C.textDim }} className="text-xs">
+          Horários de aula (período, dias da semana e horário)
+        </div>
+        <HorariosEditor value={horarios} onChange={setHorarios} />
+        {name.trim() && validarHorarios(horarios) && (
+          <div style={{ color: C.brass }} className="text-xs">
+            {validarHorarios(horarios)}
+          </div>
+        )}
+        <button
+          type="submit"
+          disabled={busy || !name.trim() || !!validarHorarios(horarios)}
+          style={{ background: C.red, color: C.text }}
+          className="rounded-md py-2 flex items-center justify-center gap-1.5 text-sm font-semibold disabled:opacity-50"
+        >
+          <Plus size={16} /> Cadastrar unidade
         </button>
       </form>
       <div style={{ background: C.bgPanel, borderColor: C.line }} className="border rounded-md overflow-hidden">
@@ -291,7 +312,7 @@ function UnitList({ units, students = [], classes = [] }) {
         {[...units].sort((a, b) => a.name.localeCompare(b.name, "pt-BR")).map((u) => {
           const liberado = grauEdicaoLiberada(u);
           return (
-            <div key={u.id} style={{ borderColor: C.lineSoft }} className="border-b last:border-0 flex items-center justify-between px-4 py-2.5 gap-2">
+            <div key={u.id} style={{ borderColor: C.lineSoft }} className="border-b last:border-0 flex flex-wrap items-center justify-between px-4 py-2.5 gap-2">
               {editingId === u.id ? (
                 <>
                   <input
@@ -310,12 +331,15 @@ function UnitList({ units, students = [], classes = [] }) {
                 </>
               ) : (
                 <>
-                  <div className="min-w-0">
+                  <div className="min-w-0 flex-1 basis-60">
                     <div style={{ color: C.text }} className="text-sm">
                       {u.name}
                     </div>
                     <div style={{ color: C.textFaint }} className="text-xs">
                       {usoDaUnidade(u.id).alunos.length} aluno(s)/professor(es) · {usoDaUnidade(u.id).aulas} dia(s) com aula
+                    </div>
+                    <div style={{ color: resumoGrade(u.name) ? C.textDim : C.brass }} className="text-xs">
+                      {resumoGrade(u.name) ? `Aulas: ${resumoGrade(u.name)}` : "Sem horários cadastrados (presença sem trava de horário)"}
                     </div>
                     <div style={{ color: liberado ? C.oliveBright : C.textFaint }} className="text-xs flex items-center gap-1">
                       <Clock size={11} />
@@ -323,6 +347,9 @@ function UnitList({ units, students = [], classes = [] }) {
                     </div>
                   </div>
                   <div className="flex items-center gap-2 shrink-0">
+                    <button onClick={() => setHorariosDe(u)} style={{ background: C.bgRaised, borderColor: C.line, color: C.textDim }} className="border rounded-md px-2 py-1 text-xs">
+                      Horários
+                    </button>
                     <button onClick={() => liberarGrau(u.id)} style={{ background: C.bgRaised, borderColor: C.line, color: C.textDim }} className="border rounded-md px-2 py-1 text-xs">
                       Liberar 7 dias
                     </button>
@@ -339,6 +366,8 @@ function UnitList({ units, students = [], classes = [] }) {
           );
         })}
       </div>
+
+      {horariosDe && <HorariosModal unidade={horariosDe} onClose={() => setHorariosDe(null)} />}
 
       {excluir && (
         <Modal onClose={() => setExcluir(null)}>

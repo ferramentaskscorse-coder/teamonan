@@ -9,6 +9,7 @@ import { Navegacao, MenuCelular } from "./ui";
 import logo from "./assets/logo.jpg";
 import Login from "./pages/Login";
 import Presenca from "./pages/Presenca";
+import { registrarUnidades } from "./grade";
 import Dashboard from "./pages/Dashboard";
 import Cadastros from "./pages/Cadastros";
 import { EventosAdmin } from "./Eventos";
@@ -46,7 +47,7 @@ export default function AdminApp({ onBack }) {
   useEffect(() => {
     if (!authed) return;
     const unsubs = [
-      watch("units", (lista) => setUnits([...lista].sort((a, b) => (a.name || "").localeCompare(b.name || "", "pt-BR")))),
+      watch("units", (lista) => registrarUnidades(lista) || setUnits([...lista].sort((a, b) => (a.name || "").localeCompare(b.name || "", "pt-BR")))),
       watch("students", setStudentsPub),
       watch("studentsPrivate", setStudentsPriv),
       watch("roles", setRoles),
