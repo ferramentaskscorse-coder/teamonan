@@ -206,8 +206,8 @@ disso: fechar o app/aba e abrir de novo (ou limpar dados do site no Chrome).
   (`ConfirmarTodos`): grava em lote (writeBatch), pula quem já tem presença no mesmo dia+período em
   outra aula (avisa os nomes) e o próprio professor da aula. Uso típico: aula cancelada (chuva etc.).
 - Aula = unidade + dia no Dashboard: várias turmas (períodos/professores) na mesma unidade e dia contam 1.
-- Professor com acesso de equipe cadastra unidade (desde 16/12/2026): cartão `CadastrarUnidadeCard` na aba
-  "Cadastros" (nome + horários de aula obrigatórios; bloqueia nome repetido ignorando acento/maiúscula; grava
+- Professor com acesso de equipe cadastra unidade (desde 16/12/2026): botão `CadastrarUnidadeCard` na aba
+  "Cadastros" (fechado, igual ao "Cadastrar aluno presencialmente"; abre uma janela com nome + horários de aula obrigatórios; bloqueia nome repetido ignorando acento/maiúscula; grava
   `criadoPorTipo/Nome/Uid`). Editar nome/horários e excluir unidade continuam só com o admin. `firestore.rules`:
   `units` create = admin ou equipe com só `name`/`horarios`(list)/`criadoPor*`; update/delete = admin.
 - Horários da unidade (desde 17/12/2026): `units.horarios = [{dias:[0-6], periodo, inicio:"HH:MM", fim:"HH:MM"}]`
