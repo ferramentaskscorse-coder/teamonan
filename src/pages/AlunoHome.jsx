@@ -4,7 +4,7 @@ import { Camera, Check, LogOut, Pencil, AlertTriangle, Loader2, Users, Clock, X,
 import { db, auth, logoutAny, setCpfIndex, getMyRole, getCpfIndexEntry, pedirEmailRecuperacao } from "../firebase";
 import { createStudent, approveStudent, rejectStudent, mergeStudents, NOME_MESTRE, professoresComMestre, nomeProfessor } from "../data";
 import { useEventos, EventoCheckInCard, EventosEquipe } from "../Eventos";
-import { registrarUnidades, validarHorarios, horariosParaSalvar, periodoFixo, avisoPeriodoFixo, presencaAindaTravada, horaBrasilia, fmtHora, semAulaNaGrade, resumoGrade } from "../grade";
+import { registrarUnidades, validarHorarios, horariosParaSalvar, periodoFixo, periodosDaUnidade, avisoPeriodoFixo, presencaAindaTravada, horaBrasilia, fmtHora, semAulaNaGrade, resumoGrade } from "../grade";
 import { C, PERIODS, GRAUS, tipoFromGrau, fmtDate, todayISO, grauEdicaoLiberada, calcularIdade, ehMenorDeIdade, compressPhoto, pegarLocalizacao, carimbarFoto, dataHoraBrasilia, localizarCadastro, msgErroLocalizacaoCadastro } from "../theme";
 import { Select, FieldLabel, Modal, TermoAceite, FotoCampo, BlocoResponsavel, validarResponsavel, DocumentosConferencia, faltandoParaAprovar, RecusaModal, JustificativaRetroativa, MarcaRetroativa, Navegacao, MenuCelular, ObservacaoGeral, SelecionarTodos, ConfirmarTodos, listaPresenca, FiltroLista, TagCadastro } from "../ui";
 import { CorrigirDataCard, MarcaDataCorrigida } from "../CorrigirData";
@@ -1253,6 +1253,17 @@ function CheckInCard({ me, units, professores, classes, attendance, podeRetroati
   useEffect(() => {
     if (fixoCheckIn) setPeriodo(fixoCheckIn);
   }, [fixoCheckIn]);
+  // só os períodos que a unidade tem na grade (unidade sem grade: todos)
+  const periodosUnidade = periodosDaUnidade(units.find((u) => u.id === unitId)?.name);
+  const chavePeriodos = periodosUnidade.join("|");
+  useEffect(() => {
+    if (!unitId) return;
+    setPeriodo((atual) => {
+      if (periodosUnidade.includes(atual)) return atual;
+      return periodosUnidade.length === 1 ? periodosUnidade[0] : "";
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [unitId, chavePeriodos]);
 
   const retroativa = podeRetroativo && !!date && date < todayISO();
 
@@ -1390,7 +1401,7 @@ function CheckInCard({ me, units, professores, classes, attendance, podeRetroati
         </div>
         <div>
           <FieldLabel>Período</FieldLabel>
-          <Select value={periodo} onChange={setPeriodo} placeholder="Período" options={PERIODS.map((p) => ({ value: p, label: p }))} />
+          <Select value={periodo} onChange={setPeriodo} placeholder="Período" options={periodosUnidade.map((p) => ({ value: p, label: p }))} />
         </div>
         <div>
           <FieldLabel>Professor</FieldLabel>

@@ -58,6 +58,17 @@ export function horariosDaUnidade(unitName) {
   return GRADE_ANTIGA.find((g) => chave.includes(g.chave))?.horarios || [];
 }
 
+// Períodos que a unidade tem na grade (em qualquer dia), na ordem Manhã/Tarde/Noite.
+// Unidade sem grade: todos os períodos. Usado no "Marcar minha presença" para não
+// oferecer um período que a unidade não tem (ex.: unidade só de manhã não mostra Noite).
+const ORDEM_PERIODOS = ["Manhã", "Tarde", "Noite"];
+export function periodosDaUnidade(unitName) {
+  const hs = horariosDaUnidade(unitName);
+  if (!hs.length) return ORDEM_PERIODOS;
+  const tem = new Set(hs.map((h) => h.periodo));
+  return ORDEM_PERIODOS.filter((p) => tem.has(p));
+}
+
 const temGrade = (unitName) => horariosDaUnidade(unitName).length > 0;
 
 // Aulas da unidade nesse dia ([{periodo, inicio, fim}], por horário).
