@@ -17,6 +17,8 @@ Domínio: `teamonan.com.br` (Firebase Hosting; DNS no Registro.br).
 Push em `main` → GitHub Actions (`.github/workflows/deploy.yml`) faz build com os secrets
 `VITE_FIREBASE_*` e publica no Firebase Hosting (canal live) com o secret `FIREBASE_SERVICE_ACCOUNT`
 (conta de serviço `github-deploy`). Também dá para rodar manualmente (workflow_dispatch).
+O workflow usa Node 22 (desde 17/12/2026: o firebase-tools 16, baixado como "latest" pela action, exige Node ≥ 22;
+com Node 20 o passo de deploy falhava com "Firebase CLI v16.0.0 is incompatible with Node.js v20").
 **As regras do Firestore (`firestore.rules`) NÃO sobem no deploy**: a Karen cola no console
 (Firestore → Regras → Publicar). Sempre avise quando mudar o arquivo de regras.
 Arquivos estáticos (ícones, manifest) ficam em `public/` (na raiz do repositório!).
