@@ -690,14 +690,17 @@ export function ObservacaoGeral({ value, onChange }) {
 // Quem já tem presença na aula aparece sempre (menos se a busca não bater).
 const semAcento = (t) => (t || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
 
-export function listaPresenca({ students, unitId, presentesIds, soUnidade, busca }) {
+export function listaPresenca({ students, unitId, presentesIds, periodoLista, busca }) {
   const termo = semAcento(busca).trim();
   return students
     .filter((s) => {
       const presente = presentesIds.has(s.id);
-      if (!presente && s.status === "bloqueado") return false;
-      if (!presente && soUnidade && s.unitId !== unitId) return false;
+      if (presente) return !termo || semAcento(s.name).includes(termo);
+      if (s.status === "bloqueado") return false;
+      // sem busca: só quem é desta unidade; com busca: qualquer unidade (aluno visitante)
+      if (!termo && s.unitId !== unitId) return false;
       if (termo && !semAcento(s.name).includes(termo)) return false;
+      if (periodoLista && s.periodo !== periodoLista) return false;
       return true;
     })
     .sort((a, b) => {
@@ -707,13 +710,13 @@ export function listaPresenca({ students, unitId, presentesIds, soUnidade, busca
     });
 }
 
-export function FiltroLista({ soUnidade, onSoUnidade, busca, onBusca }) {
+export function FiltroLista({ periodoLista, onPeriodoLista, periodos, busca, onBusca }) {
   return (
     <>
-      <label className="flex items-center gap-2 text-sm cursor-pointer select-none" style={{ color: C.text }}>
-        <input type="checkbox" checked={soUnidade} onChange={(e) => onSoUnidade(e.target.checked)} className="w-4 h-4" style={{ accentColor: C.olive }} />
-        Somente alunos desta unidade
-      </label>
+      <div>
+        <FieldLabel>Mostrar alunos do período</FieldLabel>
+        <Select value={periodoLista} onChange={onPeriodoLista} placeholder="Todos os períodos" options={periodos.map((p) => ({ value: p, label: p }))} />
+      </div>
       <div style={{ borderColor: C.line, background: C.bg }} className="flex items-center gap-2 border rounded-md px-3 py-2">
         <Search size={15} color={C.textFaint} />
         <input
@@ -728,6 +731,9 @@ export function FiltroLista({ soUnidade, onSoUnidade, busca, onBusca }) {
             <X size={15} color={C.textFaint} />
           </button>
         )}
+      </div>
+      <div style={{ color: C.textFaint }} className="text-xs -mt-1">
+        A lista mostra os alunos desta unidade. Aluno de outra unidade que veio treinar: busque pelo nome.
       </div>
     </>
   );

@@ -3,8 +3,8 @@ import { collection, addDoc, deleteDoc, doc, serverTimestamp, writeBatch } from 
 import { Check, AlertTriangle } from "lucide-react";
 import { db, auth } from "../firebase";
 import { professoresComMestre, nomeProfessor } from "../data";
-import { C, PERIODS, fmtDate, todayISO } from "../theme";
-import { periodoFixo, avisoPeriodoFixo } from "../grade";
+import { C, fmtDate, todayISO } from "../theme";
+import { periodosDaUnidade, avisoPeriodoFixo } from "../grade";
 import { CorrigirDataCard, MarcaDataCorrigida } from "../CorrigirData";
 import { Select, FieldLabel, EmptyState, Modal, JustificativaRetroativa, MarcaRetroativa, ObservacaoGeral, SelecionarTodos, ConfirmarTodos, listaPresenca, FiltroLista, TagCadastro } from "../ui";
 
@@ -19,14 +19,19 @@ export default function Presenca({ units, students, classes, attendance }) {
   const [observacao, setObservacao] = useState("");
   const [todos, setTodos] = useState(false);
   const [resultadoTodos, setResultadoTodos] = useState("");
-  const [soUnidade, setSoUnidade] = useState(false);
+  const [periodoLista, setPeriodoLista] = useState("");
   const [busca, setBusca] = useState("");
 
-  // grade fixa (Matraca/Takeda): período definido pela unidade + dia da semana
-  const fixo = periodoFixo(units.find((u) => u.id === selUnit)?.name, selDate);
+  // período da aula: vem vazio e só oferece os períodos que a unidade tem nos horários
+  // (com 1 período só, já vem marcado; unidade sem horários: os 3)
+  const periodosUnidade = periodosDaUnidade(units.find((u) => u.id === selUnit)?.name);
+  const chavePeriodos = periodosUnidade.join("|");
   useEffect(() => {
-    if (fixo) setSelPeriod(fixo);
-  }, [fixo]);
+    if (!selUnit) return;
+    setSelPeriod((atual) => (periodosUnidade.includes(atual) ? atual : periodosUnidade.length === 1 ? periodosUnidade[0] : ""));
+    setPeriodoLista((atual) => (periodosUnidade.includes(atual) ? atual : ""));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [selUnit, chavePeriodos]);
 
   // trocou a aula: desmarca o "Selecionar todos" e limpa o resultado
   useEffect(() => {
@@ -44,10 +49,10 @@ export default function Presenca({ units, students, classes, attendance }) {
     (c) => c.unitId === selUnit && c.period === selPeriod && c.teacherId === selTeacher && c.date === selDate
   );
 
-  // lista: todo mundo (qualquer unidade/período), os da unidade primeiro;
-  // filtros "Somente alunos desta unidade" e busca pelo nome (ver listaPresenca)
+  // lista: alunos desta unidade (todos os períodos, ou o período escolhido no filtro);
+  // a busca pelo nome acha gente de outra unidade (ver listaPresenca)
   const presentesIds = new Set(currentClass ? attendance.filter((a) => a.classId === currentClass.id).map((a) => a.studentId) : []);
-  const roster = listaPresenca({ students, unitId: selUnit, presentesIds, soUnidade, busca });
+  const roster = listaPresenca({ students, unitId: selUnit, presentesIds, periodoLista, busca });
 
   function registroDe(personId) {
     if (!currentClass) return null;
@@ -202,10 +207,10 @@ export default function Presenca({ units, students, classes, attendance }) {
         </div>
         <div className="col-span-2 sm:col-span-1">
           <FieldLabel>Período</FieldLabel>
-          <Select value={selPeriod} onChange={setSelPeriod} placeholder="Manhã, tarde ou noite" options={PERIODS.map((p) => ({ value: p, label: p }))} />
-          {avisoPeriodoFixo(units.find((u) => u.id === selUnit)?.name, selDate) && (
+          <Select value={selPeriod} onChange={setSelPeriod} placeholder="Período da aula" options={periodosUnidade.map((p) => ({ value: p, label: p }))} />
+          {avisoPeriodoFixo(units.find((u) => u.id === selUnit)?.name, selDate, false) && (
             <div style={{ color: C.textFaint }} className="text-xs mt-1">
-              {avisoPeriodoFixo(units.find((u) => u.id === selUnit)?.name, selDate)}
+              {avisoPeriodoFixo(units.find((u) => u.id === selUnit)?.name, selDate, false)}
             </div>
           )}
         </div>
@@ -226,7 +231,7 @@ export default function Presenca({ units, students, classes, attendance }) {
       {ready && (
         <div style={{ background: C.bgPanel, borderColor: C.line }} className="border rounded-md p-4 mb-3 flex flex-col gap-3">
           <ObservacaoGeral value={observacao} onChange={setObservacao} />
-          <FiltroLista soUnidade={soUnidade} onSoUnidade={setSoUnidade} busca={busca} onBusca={setBusca} />
+          <FiltroLista periodoLista={periodoLista} onPeriodoLista={setPeriodoLista} periodos={periodosUnidade} busca={busca} onBusca={setBusca} />
           {roster.length > 0 && (
             <SelecionarTodos
               marcado={todos}

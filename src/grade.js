@@ -144,11 +144,11 @@ export function periodoFixo(unitName, dateISO) {
   return (aulas.find((a) => agora < a.fim) || aulas[aulas.length - 1]).periodo;
 }
 
-export function avisoPeriodoFixo(unitName, dateISO) {
+export function avisoPeriodoFixo(unitName, dateISO, preenchido = true) {
   const aulas = aulasDoDia(unitName, dateISO);
   if (aulas.length === 0) return "";
   const lista = aulas.map((a) => `${a.periodo.toLowerCase()}, das ${fmtHora(a.inicio)} às ${fmtHora(a.fim)}`).join("; ");
-  return `${unitName} às ${DIAS[diaDaSemana(dateISO)]}s: aula da ${lista} (período já preenchido; troque se foi em outro período).`;
+  return `${unitName} às ${DIAS[diaDaSemana(dateISO)]}s: aula da ${lista}` + (preenchido ? " (período já preenchido; troque se foi em outro período)." : ".");
 }
 
 // Confere a lista de horários do formulário; devolve o problema ou "".
