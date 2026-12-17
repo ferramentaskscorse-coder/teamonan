@@ -217,6 +217,9 @@ disso: fechar o app/aba e abrir de novo (ou limpar dados do site no Chrome).
   `grade.js` lê os horários salvos via `registrarUnidades(units)` (chamado no onSnapshot de units em AdminApp,
   AlunoHome e AlunoAuth); unidade sem o campo `horarios` usa a grade antiga fixa (GRADE_ANTIGA, pelo nome);
   `horarios: []` = sem trava. Várias aulas no mesmo dia são suportadas (período sugerido = próxima aula do dia).
+  No "Marcar minha presença" (aluno e professor) o campo Período só oferece os períodos que a unidade escolhida tem
+  nos horários (`periodosDaUnidade` em grade.js; unidade só de manhã não mostra Noite; com 1 período ele já vem
+  marcado; unidade sem horários mostra os 3). Telas da equipe e formulários de cadastro continuam com os 3 períodos.
 - Unidades: lista mostra pessoas e dias com aula; unidade com aulas não pode ser excluída; ao excluir uma
   com pessoas, elas são movidas para a unidade escolhida.
 - Mestre Onan = conta de admin (sem cadastro em `students`), grau Preto. Aparece fixo e em primeiro
